@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ResponsiveContainer,
@@ -54,6 +55,11 @@ export function Seismograph({
   currentMagnitude,
   isDarkMode = false,
 }: SeismographProps) {
+  const [timeWindowMinutes, setTimeWindowMinutes] = useState(10);
+  const visibleChartData = useMemo(() => {
+    const cutoff = Date.now() - timeWindowMinutes * 60_000;
+    return chartData.filter((point) => point.timestamp >= cutoff);
+  }, [chartData, timeWindowMinutes]);
   const color = getMagnitudeColor(currentMagnitude);
   const currentStatus = classifyMagnitude(currentMagnitude);
 
@@ -89,12 +95,39 @@ export function Seismograph({
                 isDarkMode ? "text-gray-500" : "text-slate-500",
               )}
             >
-              Real-time magnitude waveform - last 100 readings
+              Real-time magnitude waveform
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
+          <label
+            className={cn(
+              "flex items-center gap-2 text-xs font-medium",
+              isDarkMode ? "text-slate-300" : "text-slate-600",
+            )}
+          >
+            Time with:
+            <select
+              aria-label="Waveform time window"
+              value={timeWindowMinutes}
+              onChange={(event) =>
+                setTimeWindowMinutes(Number(event.target.value))
+              }
+              className={cn(
+                "rounded-lg border px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-sky-500",
+                isDarkMode
+                  ? "border-slate-700 bg-slate-800 text-slate-200"
+                  : "border-slate-200 bg-white text-slate-700",
+              )}
+            >
+              <option value={1}>1 min</option>
+              <option value={5}>5 mins</option>
+              <option value={10}>10 mins</option>
+              <option value={30}>30 mins</option>
+              <option value={60}>1 hour</option>
+            </select>
+          </label>
           <LegendItem
             color="#22C55E"
             label="Normal <10.5"
@@ -131,14 +164,18 @@ export function Seismograph({
       </div>
 
       <div className="h-60">
-        {chartData.length === 0 ? (
+        {visibleChartData.length === 0 ? (
           <div className="flex h-full items-center justify-center text-gray-600">
-            <p className="text-sm">Waiting for data...</p>
+            <p className="text-sm">
+              {chartData.length === 0
+                ? "Waiting for data..."
+                : "No readings in this time window"}
+            </p>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart
-              data={chartData}
+              data={visibleChartData}
               margin={{ top: 8, right: 12, left: 0, bottom: 5 }}
             >
               <defs>

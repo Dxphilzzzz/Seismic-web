@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ClipboardList,
+  MapPin,
   Megaphone,
   Moon,
   PanelLeftClose,
@@ -60,6 +61,10 @@ export default function Dashboard({
 }: DashboardProps) {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [selectedAddress, setSelectedAddress] = useState("");
+  const [trendPeriod, setTrendPeriod] = useState<"day" | "week" | "monthly">(
+    "monthly",
+  );
   const [adminModal, setAdminModal] = useState<
     "announcements" | "activities" | null
   >(null);
@@ -82,35 +87,61 @@ export default function Dashboard({
   } = useAnnouncements();
 
   const trendData = useMemo(() => {
-    const monthNames = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ];
-    const monthTotals = new Map<string, number>();
+    const now = new Date();
+    const buckets: Date[] = [];
 
-    monthNames.forEach((month) => monthTotals.set(month, 0));
+    if (trendPeriod === "day") {
+      const start = new Date(now);
+      start.setMinutes(0, 0, 0);
+      start.setHours(start.getHours() - 23);
+      for (let hour = 0; hour < 24; hour += 1) {
+        const bucket = new Date(start);
+        bucket.setHours(start.getHours() + hour);
+        buckets.push(bucket);
+      }
+    } else if (trendPeriod === "week") {
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      start.setDate(start.getDate() - 6);
+      for (let day = 0; day < 7; day += 1) {
+        const bucket = new Date(start);
+        bucket.setDate(start.getDate() + day);
+        buckets.push(bucket);
+      }
+    } else {
+      const start = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+      for (let month = 0; month < 12; month += 1) {
+        buckets.push(new Date(start.getFullYear(), start.getMonth() + month, 1));
+      }
+    }
+
+    const getBucketKey = (timestamp: number) => {
+      const date = new Date(timestamp);
+      if (trendPeriod === "day") date.setMinutes(0, 0, 0);
+      else if (trendPeriod === "week") date.setHours(0, 0, 0, 0);
+      else {
+        date.setDate(1);
+        date.setHours(0, 0, 0, 0);
+      }
+      return date.getTime();
+    };
+    const totals = new Map(buckets.map((bucket) => [bucket.getTime(), 0]));
 
     history.forEach((entry) => {
-      const monthIndex = new Date(entry.timestamp).getMonth();
-      const key = monthNames[monthIndex];
-      if (key) monthTotals.set(key, (monthTotals.get(key) ?? 0) + 1);
+      const key = getBucketKey(entry.timestamp);
+      if (totals.has(key)) totals.set(key, (totals.get(key) ?? 0) + 1);
     });
 
-    return monthNames.map((month) => ({
-      month,
-      count: monthTotals.get(month) ?? 0,
+    return buckets.map((bucket) => ({
+      label:
+        trendPeriod === "day"
+          ? bucket.toLocaleTimeString([], { hour: "numeric" })
+          : trendPeriod === "week"
+            ? bucket.toLocaleDateString([], { weekday: "short" })
+            : bucket.toLocaleDateString([], { month: "short" }),
+      count: totals.get(bucket.getTime()) ?? 0,
     }));
-  }, [history]);
+  }, [history, trendPeriod]);
 
   const navItems = [
     { label: "Announcements", icon: Megaphone, view: "announcements" as const },
@@ -292,6 +323,36 @@ export default function Dashboard({
           )}
 
           <div className="mx-auto max-w-[1440px] space-y-4 p-4 md:p-6 lg:p-8">
+            <div className="flex justify-end">
+              <label
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm",
+                  isDarkMode
+                    ? "border-white/10 bg-slate-900/80 text-slate-300"
+                    : "border-slate-200 bg-white/90 text-slate-600",
+                )}
+              >
+                <MapPin className="h-4 w-4 text-sky-500" />
+                <span>Address</span>
+                <select
+                  aria-label="Dashboard address"
+                  value={selectedAddress}
+                  onChange={(event) => setSelectedAddress(event.target.value)}
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-sky-500",
+                    isDarkMode
+                      ? "border-slate-700 bg-slate-800 text-slate-200"
+                      : "border-slate-200 bg-white text-slate-700",
+                  )}
+                >
+                  <option value="">Select address</option>
+                  <option value="Banaybanay">Banaybanay</option>
+                  <option value="Lupon">Lupon</option>
+                  <option value="Mati">Mati</option>
+                </select>
+              </label>
+            </div>
+
             <KPICards
               role={role}
               liveData={liveData}
@@ -319,15 +380,33 @@ export default function Dashboard({
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-                      All-time trend
+                      Activity trend
                     </p>
                     <h2 className="mt-1 text-xl font-semibold">
                       Activity overview
                     </h2>
                   </div>
-                  <div className="flex items-center gap-2 rounded-lg border border-slate-200/60 bg-slate-100/70 px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
-                    <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
-                    Monthly
+                  <div
+                    className="flex items-center gap-1 rounded-lg border border-slate-200/60 bg-slate-100/70 p-1 dark:border-slate-700 dark:bg-slate-800/50"
+                    role="group"
+                    aria-label="Activity trend period"
+                  >
+                    {(["day", "week", "monthly"] as const).map((period) => (
+                      <button
+                        key={period}
+                        type="button"
+                        onClick={() => setTrendPeriod(period)}
+                        aria-pressed={trendPeriod === period}
+                        className={cn(
+                          "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors",
+                          trendPeriod === period
+                            ? "bg-white text-sky-700 shadow-sm dark:bg-slate-700 dark:text-sky-300"
+                            : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white",
+                        )}
+                      >
+                        {period}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -344,7 +423,7 @@ export default function Dashboard({
                         }
                       />
                       <XAxis
-                        dataKey="month"
+                        dataKey="label"
                         tickLine={false}
                         axisLine={false}
                         tick={{
