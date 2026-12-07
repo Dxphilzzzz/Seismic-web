@@ -96,6 +96,14 @@ export function Header({
               monitoring network.
             </p>
           )}
+          <p
+            className={cn(
+              "mt-2 text-sm font-medium",
+              isDarkMode ? "text-slate-300" : "text-slate-700",
+            )}
+          >
+            test sanji
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:justify-end">
