@@ -1,31 +1,44 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { User } from "firebase/auth";
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  type User,
+} from "firebase/auth";
+import { FirebaseError } from "firebase/app";
+import { auth } from "@/lib/firebase";
 
-export const TEST_ADMIN_EMAIL = "admin@seismic.local";
-export const TEST_ADMIN_PASSWORD = "admin123";
+// Admin access = a Firebase Auth user with the custom claim `admin: true`
+// (granted by Seismic_App/tools/admin_bootstrap, `npm run bootstrap`).
+// The database rules check the same claim, so this is not just a UI gate.
 
-const TEST_SESSION_KEY = "seismic-test-admin";
+export class AdminAuthError extends Error {}
 
-function createTestUser(email: string): User {
-  return {
-    uid: "test-admin",
-    email,
-    emailVerified: true,
-    displayName: "Test Admin",
-    isAnonymous: false,
-    photoURL: null,
-    providerData: [],
-    providerId: "test",
-    tenantId: null,
-    metadata: {},
-    getIdToken: async () => "test-token",
-    getIdTokenResult: async () => ({ token: "test-token" }) as never,
-    reload: async () => undefined,
-    delete: async () => undefined,
-    toJSON: () => ({ uid: "test-admin", email }),
-  } as unknown as User;
+async function isAdmin(user: User, forceRefresh = false): Promise<boolean> {
+  const token = await user.getIdTokenResult(forceRefresh);
+  return token.claims.admin === true;
+}
+
+function describeSignInError(error: unknown): string {
+  if (error instanceof AdminAuthError) return error.message;
+  if (error instanceof FirebaseError) {
+    switch (error.code) {
+      case "auth/invalid-credential":
+      case "auth/invalid-email":
+      case "auth/user-not-found":
+      case "auth/wrong-password":
+        return "Invalid admin credentials. Check the email and password.";
+      case "auth/user-disabled":
+        return "This account has been disabled.";
+      case "auth/too-many-requests":
+        return "Too many attempts. Wait a few minutes and try again.";
+      case "auth/network-request-failed":
+        return "No connection to Firebase. Check the internet connection.";
+    }
+  }
+  return "Sign-in failed. Try again.";
 }
 
 export function useAuth() {
@@ -33,31 +46,57 @@ export function useAuth() {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
 
   useEffect(() => {
-    const savedEmail = window.localStorage.getItem(TEST_SESSION_KEY);
-    setUser(savedEmail ? createTestUser(savedEmail) : null);
-    setIsAuthLoading(false);
+    if (!auth) {
+      setIsAuthLoading(false);
+      return;
+    }
+    const firebaseAuth = auth;
+    return onAuthStateChanged(firebaseAuth, async (nextUser) => {
+      if (!nextUser) {
+        setUser(null);
+        setIsAuthLoading(false);
+        return;
+      }
+      try {
+        if (await isAdmin(nextUser)) {
+          setUser(nextUser);
+        } else {
+          setUser(null);
+          await signOut(firebaseAuth);
+        }
+      } catch {
+        setUser(null);
+      } finally {
+        setIsAuthLoading(false);
+      }
+    });
   }, []);
 
   return {
     user,
     isAuthLoading,
     signIn: async (email: string, password: string) => {
-      const normalizedEmail = email.trim().toLowerCase();
-      if (
-        normalizedEmail !== TEST_ADMIN_EMAIL ||
-        password !== TEST_ADMIN_PASSWORD
-      ) {
-        throw new Error("Invalid test admin credentials.");
+      if (!auth) {
+        throw new AdminAuthError("Firebase is not configured for this site.");
       }
-
-      window.localStorage.setItem(TEST_SESSION_KEY, normalizedEmail);
-      const testUser = createTestUser(normalizedEmail);
-      setUser(testUser);
-      setIsAuthLoading(false);
-      return testUser;
+      try {
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          email.trim(),
+          password,
+        );
+        if (!(await isAdmin(credential.user, true))) {
+          await signOut(auth);
+          throw new AdminAuthError("This account is not an administrator.");
+        }
+        setUser(credential.user);
+        return credential.user;
+      } catch (error) {
+        throw new AdminAuthError(describeSignInError(error));
+      }
     },
     logOut: async () => {
-      window.localStorage.removeItem(TEST_SESSION_KEY);
+      if (auth) await signOut(auth);
       setUser(null);
     },
   };

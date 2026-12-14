@@ -29,3 +29,8 @@ node_modules/
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Firebase service-account keys: keep them OUTSIDE the repo (see FIREBASE_CONTRACT.md)
+*-firebase-adminsdk-*.json
+service-account*.json
+serviceAccount*.json

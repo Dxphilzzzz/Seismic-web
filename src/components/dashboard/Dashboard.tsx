@@ -500,7 +500,7 @@ export default function Dashboard({
             </div>
 
             <Seismograph
-              chartData={chartData}
+              history={history}
               currentMagnitude={liveData?.magnitude ?? 0}
               isDarkMode={isDarkMode}
             />

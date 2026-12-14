@@ -40,8 +40,12 @@ export default function AdminLoginPage() {
     try {
       await signIn(email, password);
       router.replace("/admin");
-    } catch {
-      setError("Invalid admin credentials. Check the email and password.");
+    } catch (signInError) {
+      setError(
+        signInError instanceof Error
+          ? signInError.message
+          : "Sign-in failed. Try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -114,10 +118,10 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            <div className="mb-5 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-700">
+            <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4" />
-                Test account: admin@seismic.local / admin123
+                Administrator accounts only.
               </div>
             </div>
 

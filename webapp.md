@@ -1,0 +1,375 @@
+# Seismic-web: Codebase Context Document
+
+This file describes the **Seismic-web** codebase so that a developer or an AI assistant can understand it without reading every file. It covers the folder structure, what each file does, how data flows, the database schema, and known quirks.
+
+---
+
+## 1. What this app is
+
+A **real-time earthquake / seismic monitoring dashboard** for a capstone research project:
+*"Solar-Powered IoT Seismic Intensity Monitoring and Early Warning System"*.
+
+- **Hardware side (not in this repo):** ESP32 microcontrollers with MPU6050 accelerometers, solar-powered. They write readings and heartbeat/status data into **Firebase Realtime Database (RTDB)**.
+- **Data source update (2026-12-14):** the ESP32 is being replaced by an Orange Pi One + ADXL355 node (`SIM/` folder). It writes the **same** `/readings` records (one every 2 s, key = epoch ms) and a `/sensors/banaybanay-01` heartbeat, so this app needs no change. See `FIREBASE_CONTRACT.md` (copy in every repo).
+- **This repo (web side):** A Next.js client-side app that **subscribes to Firebase RTDB in real time** and visualizes the data.
+- **Two audiences:**
+  - **Public** (`/`): read-only dashboard with live readings, charts, analytics, event log and public announcements.
+  - **Admin** (`/admin`): the same dashboard plus sensor health panel, offline/recovery alerts, notification center, CSV download, and announcement + activity-log management.
+
+There is **no custom backend / API**. All logic runs in the browser and talks to Firebase directly with the Firebase JS SDK.
+
+---
+
+## 2. Tech stack
+
+| Area | Technology |
+|---|---|
+| Framework | **Next.js 16** (App Router) with `output: "export"`, which builds a **fully static site** into `out/` |
+| UI | **React 19**, TypeScript (strict) |
+| Styling | **TailwindCSS 3** plus custom theme in `tailwind.config.ts` and `globals.css` |
+| Charts | **Recharts** (AreaChart, LineChart, ComposedChart, BarChart) |
+| Animation | **framer-motion** |
+| Icons | **lucide-react** |
+| Data / realtime | **Firebase v11**: Realtime Database (`firebase/database`); `firebase/auth` is initialized but **not used for login** (see Auth) |
+| Dates | **date-fns** |
+| Export | **xlsx** (SheetJS, dynamically imported) for Excel; CSV built manually |
+| Toasts | **sonner** `<Toaster>` is mounted in layout but the app mainly uses its own `AdminToasts` component |
+| Hosting | **Cloudflare Workers** (static assets) via `wrangler`. The README still says Vercel, which is outdated. |
+| Path alias | `@/*` resolves to `./src/*` |
+
+Installed but unused: `@radix-ui/*`, `class-variance-authority`.
+
+---
+
+## 3. Folder structure
+
+```
+Seismic-web/
+├── .env.local.example        # Template for Firebase env vars (copy to .env.local)
+├── .gitignore
+├── README.md                 # Older readme (mentions Next 15 / Vercel, partly outdated)
+├── webapp.md                 # THIS FILE
+├── next.config.ts            # reactStrictMode + output:"export" (static site)
+├── package.json              # scripts + deps
+├── postcss.config.mjs        # tailwind + autoprefixer
+├── tailwind.config.ts        # custom colors (navy/surface/accent), fonts, shadows, animations
+├── tsconfig.json             # strict TS, "@/*" -> "src/*"
+├── wrangler.toml             # Cloudflare Worker config: serves ./out as static assets
+└── src/
+    ├── worker.ts             # Cloudflare Worker entry: forwards every request to static ASSETS
+    ├── app/                  # Next.js App Router (routes)
+    │   ├── layout.tsx        # Root HTML shell, global CSS, sonner <Toaster>
+    │   ├── globals.css       # Tailwind layers, CSS vars, fonts, scrollbar, keyframes (status-dot, alert-strong...)
+    │   ├── page.tsx          # "/"  -> <Dashboard /> (public role)
+    │   └── admin/
+    │       ├── page.tsx      # "/admin" -> auth guard + sensors + alerts -> <Dashboard role="admin" />
+    │       └── login/
+    │           └── page.tsx  # "/admin/login" -> test-admin login form
+    ├── components/
+    │   ├── charts/
+    │   │   ├── Seismograph.tsx       # Live 3-trace seismograph (canvas, port of the node's TraceChart)
+    │   │   ├── XYZChart.tsx          # X / Y / Z accelerometer axes line chart
+    │   │   └── MagnitudeHistory.tsx  # Last 100 magnitudes with threshold lines + peak
+    │   └── dashboard/
+    │       ├── Dashboard.tsx         # MAIN container: layout, state, data hooks, composes everything
+    │       ├── Header.tsx            # Title, LIVE/OFFLINE pill, theme toggle, login/admin controls, clock
+    │       ├── KPICards.tsx          # Metric cards (4 public, 6 admin)
+    │       ├── SensorStatusPanel.tsx # (admin) per-sensor online/unreachable, battery, solar, firmware
+    │       ├── NotificationCenter.tsx# (admin) bell dropdown listing alert events
+    │       ├── AdminToasts.tsx       # (admin) bottom-left toasts for sensor offline/recovered
+    │       ├── AdminAnnouncements.tsx# (admin) modal: create/edit/delete announcements, view activity log
+    │       ├── AnnouncementBanner.tsx# (public) shows the newest active announcement
+    │       ├── AnalyticsPanel.tsx    # Computed stats (avg/peak/lowest/counts/most frequent)
+    │       ├── EventTable.tsx        # Searchable/filterable/sortable/paginated log + CSV/Excel export
+    │       ├── AlertPanel.tsx        # Threshold alert card. NOT CURRENTLY RENDERED ANYWHERE
+    │       ├── ErrorBanner.tsx       # Firebase error message + Retry (page reload)
+    │       └── LoadingScreen.tsx     # Full-screen animated loader
+    ├── hooks/
+    │   ├── useSeismicData.ts   # Subscribes to /readings and .info/connected, gives history/live/chart data
+    │   ├── useSensors.ts       # Subscribes to /sensors, computes online/unreachable every 1s
+    │   ├── useAdminAlerts.ts   # Detects sensor state transitions, writes /alerts, makes toasts, reads /alerts
+    │   ├── useAnnouncements.ts # Reads /announcements + /activityLogs, CRUD functions
+    │   ├── useAuth.ts          # FAKE/test auth using localStorage (no Firebase Auth)
+    │   └── useClock.ts         # Ticking local time/date strings
+    ├── lib/
+    │   └── firebase.ts         # Initializes Firebase app/db/auth from env vars (null if not configured)
+    ├── types/
+    │   └── index.ts            # All shared TypeScript interfaces
+    └── utils/
+        └── index.ts            # Thresholds, classification, formatting, analytics, CSV/Excel export, cn()
+```
+
+---
+
+## 4. Routes
+
+| URL | File | Who | What renders |
+|---|---|---|---|
+| `/` | `src/app/page.tsx` | Public | `<Dashboard />` with default `role="public"` |
+| `/admin/login` | `src/app/admin/login/page.tsx` | Anyone | Login form; redirects to `/admin` if already logged in |
+| `/admin` | `src/app/admin/page.tsx` | Admin | Redirects to `/admin/login` if no user; else `<Dashboard role="admin" ...props />` (loaded with `next/dynamic`, `ssr:false`) |
+
+All pages are client components (`"use client"`). Because of `output: "export"`, there are no server routes, API routes or middleware.
+
+---
+
+## 5. Firebase Realtime Database schema
+
+Paths can be overridden with env vars (defaults shown). All timestamps may be in **seconds or milliseconds**. `normalizeTimestamp()` converts values `< 10_000_000_000` (seconds) to ms, and missing values become `Date.now()`.
+
+```
+/readings/{pushId}                 # written by ESP32 devices
+    magnitude: number              # acceleration magnitude (unit shown as m/s2)
+    status?:  "WEAK" | "MODERATE" | "STRONG"   # optional; computed from magnitude if absent
+    x: number, y: number, z: number            # MPU6050 axes
+    timestamp: number              # sec or ms
+
+/sensors/{sensorId}                # written by ESP32 devices (heartbeat)
+    name: string
+    lastSeen: number               # sec or ms; drives online/offline
+    online: boolean                # stored but NOT used for status; UI computes from lastSeen
+    batteryVoltage: number
+    solarVoltage: number
+    firmware: string
+
+/alerts/{pushId}                   # written BY THE ADMIN BROWSER (useAdminAlerts)
+    sensorId: string
+    sensorName: string
+    type: "offline" | "recovered"
+    timestamp: number (ms)
+
+/announcements/{pushId}            # written by admin (useAnnouncements)
+    title: string (<=80)
+    message: string (<=280)
+    tone: "info" | "maintenance" | "warning"
+    active: boolean                # always true on create; there is no UI to deactivate
+    createdAt: number (ms)
+    createdBy: string              # admin email
+
+/activityLogs/{pushId}             # written by admin (useAnnouncements)
+    type: "announcement_created" | "announcement_updated" | "announcement_removed"
+    message: string
+    timestamp: number (ms)
+    actor: string                  # admin email
+
+/.info/connected                   # Firebase built-in: client connection state
+```
+
+Env vars (`.env.local`, all `NEXT_PUBLIC_*` so they are bundled into the client):
+`FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_DATABASE_URL, FIREBASE_PROJECT_ID, FIREBASE_STORAGE_BUCKET, FIREBASE_MESSAGING_SENDER_ID, FIREBASE_APP_ID`, plus optional `FIREBASE_READINGS_PATH, FIREBASE_SENSORS_PATH, FIREBASE_ALERTS_PATH, FIREBASE_ANNOUNCEMENTS_PATH, FIREBASE_ACTIVITY_LOGS_PATH` (each prefixed with `NEXT_PUBLIC_`).
+
+---
+
+## 6. Core domain rules (in `src/utils/index.ts`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `NORMAL_THRESHOLD` | `10.5` | magnitude at or above this is **MODERATE** |
+| `STRONG_THRESHOLD` | `12` | magnitude at or above this is **STRONG** |
+| `SENSOR_TIMEOUT_MS` | `60_000` | sensor is **unreachable** if `now - lastSeen > 60s` |
+
+- `classifyMagnitude(m)`: returns `"WEAK"` if below 10.5, `"MODERATE"` if below 12, otherwise `"STRONG"`.
+- Colors: WEAK is green `#22C55E`/`#10B981`, MODERATE is yellow `#F59E0B`, STRONG is red `#EF4444` (`getMagnitudeColor`, `getStatusColor`, `getStatusBg`).
+- `getAlertLevel(m)` maps to `NORMAL | MODERATE | HIGH` with a message, description and color (used only by the unused `AlertPanel`).
+
+---
+
+## 7. Data flow
+
+### 7.1 Big picture
+
+```
+ ESP32 + MPU6050 ──writes──► Firebase RTDB ◄──reads/writes── Browser (this app)
+                              /readings                          │
+                              /sensors                           │
+                              /alerts  ◄──── written by admin browser
+                              /announcements, /activityLogs ◄── written by admin UI
+```
+
+### 7.2 Public page (`/`)
+
+```
+page.tsx
+  └─ <Dashboard role="public">
+       ├─ useSeismicData()  ── onValue(/readings, orderByKey, limitToLast(500))
+       │                     ── onValue(.info/connected)
+       │     returns { liveData, history, chartData, isConnected, isLoading, error, lastUpdate }
+       ├─ useAnnouncements() ── onValue(/announcements last 20), onValue(/activityLogs last 50)
+       │
+       ├─ isLoading ? <LoadingScreen/>
+       ├─ <ErrorBanner error>              (if error)
+       ├─ <Header isConnected lastUpdate role ...>   (uses useClock internally)
+       ├─ <AnnouncementBanner announcements>         (public only, newest active one)
+       ├─ Address <select> (Banaybanay / Lupon / Mati) — UI ONLY, does not filter data yet
+       ├─ <KPICards liveData history isConnected>    (4 cards for public)
+       ├─ Activity trend BarChart (inline in Dashboard; day/week/monthly buckets of history count)
+       ├─ Overview card (live magnitude, connection, last update)
+       ├─ <Seismograph history currentMagnitude>
+       ├─ <XYZChart chartData>
+       ├─ <MagnitudeHistory history>
+       ├─ <AnalyticsPanel history>   → computeAnalytics(history)
+       └─ <EventTable history>       → exportCSV / exportExcel(filtered rows)
+```
+
+### 7.3 Admin page (`/admin`)
+
+```
+admin/page.tsx
+  ├─ useAuth()           → { user, isAuthLoading, logOut }   (localStorage test session)
+  │     no user → router.replace("/admin/login")
+  ├─ useSensors()        → { sensors: SensorWithState[], now }  (re-computed every 1s)
+  ├─ useAdminAlerts(sensors, user) → { alerts, toasts, dismissToast }
+  └─ <Dashboard role="admin" user sensors sensorNow alerts toasts onDismissToast onLogout>
+        everything from the public page EXCEPT AnnouncementBanner, PLUS:
+        ├─ left sidebar: Announcements / Activities buttons (open the modal), theme toggle, collapse
+        ├─ Header: ADMIN badge, Download (CSV of full history), <NotificationCenter alerts sensors>, email + logout
+        ├─ KPICards: all 6 cards
+        ├─ <SensorStatusPanel sensors now>
+        ├─ <AdminAnnouncements view onPublish onUpdate onRemove ...>  (modal)
+        └─ <AdminToasts toasts onDismiss>
+```
+
+### 7.4 How `useSeismicData` transforms readings
+
+1. Snapshot `{pushId: reading}` is mapped with `normalizeReading()`: numbers coerced, timestamp normalized, missing `status` computed with `classifyMagnitude`.
+2. Sorted **newest first** and stored as `history` (up to 500).
+3. `liveData = history[0]` (latest reading).
+4. `lastUpdate = new Date(history[0].timestamp)`.
+5. `chartData` = history reversed (oldest first), last 100, mapped to `ChartDataPoint` with `time = "HH:mm:ss"`.
+6. If `db` is null (no env config), the hook sets loading false and returns empty data with no error.
+
+### 7.5 Sensor online/offline and alert flow
+
+1. `useSensors` subscribes to `/sensors` and runs a `setInterval` every 1s to update `now`.
+2. For each sensor: `ageMs = now - lastSeen`, `computedOnline = ageMs <= 60s`, `unreachable = !computedOnline`.
+3. `useAdminAlerts` keeps a `previousStates` ref (`sensorId → online`). On each `sensors` change after the first run, if a sensor's state **flips**:
+   - pushes a record to `/alerts` (`type: "offline" | "recovered"`)
+   - adds a local `AdminToast` ("Sensor X unreachable" / "Sensor X recovered")
+   - The first run only records baseline states and creates no alerts.
+4. It also subscribes to `/alerts` (last 50 by timestamp) for the `NotificationCenter` list.
+5. `NotificationCenter` badge = number of currently unreachable sensors. Each alert row shows "Still down" or "Recovered" based on the sensor's **current** state.
+
+> Important: alerts are produced **only while an admin has `/admin` open**. Two admins open at once means duplicate alert records. No server-side job does this.
+
+### 7.6 Announcements flow
+
+- Admin opens the modal from the sidebar, then the form calls `createAnnouncement` / `updateAnnouncement` / `removeAnnouncement` (in `useAnnouncements`).
+- Each write also pushes an `/activityLogs` entry (actor = `user.email` or `"Administrator"`).
+- Public dashboards are subscribed to `/announcements`, so `AnnouncementBanner` updates live and shows the **newest `active` one only**.
+- Remove asks `window.confirm` first. Edit fills the form with the existing values and sets `editingId`.
+
+---
+
+## 8. File-by-file reference
+
+### Config / infra
+- **`next.config.ts`**: `reactStrictMode: true`, `output: "export"` (static HTML/JS into `out/`). Because of this there are no server features, no `next/image` optimization, and no API routes.
+- **`wrangler.toml`**: Worker `seismic-web`, `main = src/worker.ts`, `[assets] directory = "out"`, binding `ASSETS`.
+- **`src/worker.ts`**: `fetch(request, env)` returns `env.ASSETS.fetch(request)`, i.e. it just serves static files.
+- **`package.json` scripts**: `dev`, `build`, `start`, `lint`, `cf:build` (= next build), `preview` (build + `wrangler dev`), `deploy` (build + `wrangler deploy`), `cf-typegen`.
+- **`tailwind.config.ts`**: colors `navy`, `surface`, `accent.{blue,green,yellow,red}`; fonts Inter / JetBrains Mono; shadows `glow`, `glow-green/red/yellow`; animations `shimmer`, `pulse-slow`, `spin-slow`; `darkMode: ["class"]`.
+- **`src/app/globals.css`**: Google Fonts import, Tailwind layers, CSS variables, grid background, custom scrollbar and keyframe classes (e.g. `status-dot`, `alert-strong`).
+
+### `src/lib/firebase.ts`
+Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, projectId, databaseURL and appId all exist does it `initializeApp` (singleton via `getApps()`), `getDatabase`, `getAuth`. Exports `app`, `db`, `auth`, which **may be `null`**. Every hook checks `if (!db)` first.
+
+### `src/types/index.ts`
+- `SeismicReading` {magnitude, status, x, y, z, timestamp}; `SeismicHistoryEntry` adds `id`.
+- `IntensityStatus` = `"WEAK" | "MODERATE" | "STRONG"`.
+- `AlertLevel` {level NORMAL|MODERATE|HIGH, message, description, color}.
+- `AnalyticsData` {averageMagnitude, peakMagnitude, lowestMagnitude, dailyEventCount, eventsPerHour, mostFrequentIntensity}.
+- `ChartDataPoint` {time, magnitude, x, y, z, timestamp, status?}.
+- `SensorNode` {id, name, lastSeen, online, batteryVoltage, solarVoltage, firmware}; `SensorWithState` adds {computedOnline, unreachable, ageMs}.
+- `AlertEvent` {id, sensorId, sensorName?, type offline|recovered, timestamp}.
+- `AdminToast` {id, sensorId, message, type, timestamp}.
+- `AnnouncementTone` = info|maintenance|warning; `Announcement` {id, title, message, tone, active, createdAt, createdBy}.
+- `ActivityLogEntry` {id, type, message, timestamp, actor}.
+
+### `src/utils/index.ts`
+- `cn(...)`: `clsx` + `tailwind-merge` class combiner (used everywhere).
+- `normalizeTimestamp`, `classifyMagnitude`, thresholds (see §6).
+- `formatTimestamp` returns `"MMM dd, yyyy HH:mm:ss"`, `formatTime` returns `"HH:mm:ss"`, `formatRelativeTime(ts, now)` returns `"12s ago"`, `"5m ago"`, `"3h ago"` or `"2d ago"`.
+- `getStatusColor`, `getStatusBg` (Tailwind class strings), `getMagnitudeColor` (hex), `getAlertLevel`.
+- `computeAnalytics(history)`: average, peak and lowest magnitude; count in the last 24h; count in the last 1h; most frequent status.
+- `exportCSV(rows)`: builds CSV and downloads `seismic-events-yyyyMMdd-HHmmss.csv`.
+- `exportExcel(rows)`: `await import("xlsx")` and downloads `.xlsx` with sheet "Seismic Events".
+
+### Hooks
+- **`useSeismicData()`**: see §7.4. Constants `MAX_CHART_POINTS = 100`, `MAX_HISTORY_DISPLAY = 500`.
+- **`useSensors()`**: see §7.5. Returns `{ sensors, now, error }`. Sensors sorted by name.
+- **`useAdminAlerts(sensors, user)`**: see §7.5. Returns `{ alerts, toasts, dismissToast }`. Does nothing if there is no user or no db.
+- **`useAnnouncements()`**: returns `{ announcements (newest first, ≤20), activities (newest first, ≤50), createAnnouncement, updateAnnouncement, removeAnnouncement }`. Write functions throw if `db` is null and use `Promise.all` for announcement + log writes.
+- **`useAuth()`**: **Firebase Auth** (switched from the old hard-coded test login on 2026-12-14). `signIn` = `signInWithEmailAndPassword`, then requires the custom claim `admin: true` (fresh ID token); a non-admin account is signed out with "This account is not an administrator." `onAuthStateChanged` restores the session and drops non-admins. `logOut` = `signOut`. Admin accounts are created with `Seismic_App/tools/admin_bootstrap` (`npm run bootstrap`); the database rules check the same claim.
+- **`useClock()`**: `{ time: "HH:mm:ss", date: "EEEE, MMMM dd, yyyy" }`, ticking every 1s.
+
+### Pages
+- **`app/layout.tsx`**: metadata (title "Seismic Monitoring Dashboard"), `<html class="dark">`, global CSS, sonner `<Toaster position="top-right">`.
+- **`app/page.tsx`**: `<Dashboard />`.
+- **`app/admin/page.tsx`**: auth guard and wiring of `useSensors` + `useAdminAlerts` into the Dashboard props (see §7.3).
+- **`app/admin/login/page.tsx`**: split layout with marketing panel (static fake stats: "128", "4.82", "99.2%") and a form. It shows the test credentials hint, calls `signIn`, and on success goes to `router.replace("/admin")`. Includes a back link to `/`.
+
+### Dashboard components
+- **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `selectedAddress`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting `history` entries) and has its own `downloadHistory()` CSV (ISO timestamps) used by the Header's Download button. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
+- **`Header.tsx`**: eyebrow + title (differs public vs admin), LIVE/OFFLINE pill from `isConnected`, theme toggle, "Admin Login" link (public) or ADMIN badge + Download + NotificationCenter + email/logout (admin). Bottom strip shows Data source (admin), Local time (`useClock`) and Latest reading.
+- **`KPICards.tsx`**: cards magnitude, intensity (badge; pulses when STRONG), peak (max of history), total events, last event, system health. Public shows only magnitude/intensity/peak/health.
+- **`SensorStatusPanel.tsx`**: grid of sensor cards with ONLINE/UNREACHABLE, "Last seen X ago", battery V, solar V, firmware. Empty state: "No registered sensor nodes found in /sensors."
+- **`NotificationCenter.tsx`**: bell button with red count of unreachable sensors and a dropdown list of `alerts`.
+- **`AdminToasts.tsx`**: fixed bottom-left stack of offline (red) / recovered (green) toasts with a dismiss X. They do not auto-dismiss.
+- **`AdminAnnouncements.tsx`**: modal dialog with two views. **announcements**: form (title ≤80, message ≤280, tone select) for publish or edit, plus a list with Edit/Delete. **activities**: list of activity log entries. Shows an error string if a Firebase write fails.
+- **`AnnouncementBanner.tsx`**: first `active` announcement, icon/color by tone (warning = amber, maintenance = sky, info = indigo).
+- **`AnalyticsPanel.tsx`**: six metric tiles from `computeAnalytics(history)`.
+- **`EventTable.tsx`**: text search (status/magnitude/timestamp), status filter, sort on any column (default timestamp desc), 10 rows per page, CSV/Excel export of the **filtered** set.
+- **`AlertPanel.tsx`**: "Alert Center" card using `getAlertLevel` on live magnitude with a threshold legend. **Not imported anywhere** and can be re-added to Dashboard.
+- **`ErrorBanner.tsx`**: "Firebase Connection Error" + message + Retry (reloads page).
+- **`LoadingScreen.tsx`**: animated "Connecting to Firebase" screen (always dark navy).
+
+### Chart components
+- **`Seismograph.tsx`**: since 2026-12-14 the same display as the node's offline dashboard (`SIM/web/ui/assets/js/charts/TraceChart.js` + `views/SeismographView.js`), drawn on a `<canvas>`: stacked traces BNBY.HNZ / HNN / HNE (Z, Y, X), each centred and auto-scaled with its ±gal scale, dashed time lines, a min/max envelope per pixel. Controls: time window 1/2/5/10 min (default 5), Show All 3 / Z only / Combined (|a|, drawn up from a baseline), Freeze. Traces turn yellow/red while the current status is MODERATE/STRONG. Input is `history` (the last 500 readings ≈ 16 min), gravity removed by subtracting each axis' mean over the window; the right edge is the newest reading, not `Date.now()`. A gap > 7 s breaks the line; "No new data from the sensor" after 15 s.
+- **`XYZChart.tsx`**: LineChart of x (blue), y (green), z (amber) from `chartData`.
+- **`MagnitudeHistory.tsx`**: ComposedChart of the last 100 magnitudes (computed from `history`) with reference lines at 10.5 / 12 and a "Peak" badge.
+
+---
+
+## 9. Run, build, deploy
+
+```bash
+npm install
+cp .env.local.example .env.local   # fill Firebase values
+npm run dev                         # http://localhost:3000
+npm run build                       # static export -> ./out
+npm run preview                     # build + wrangler dev (Cloudflare local)
+npm run deploy                      # build + wrangler deploy (Cloudflare Workers)
+```
+
+Without Firebase env vars the app still runs. `db` is null, so every panel shows empty or waiting states and there is no error.
+
+Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic.app`, the same account as the mobile app). Without Firebase env vars, login is impossible ("Firebase is not configured").
+
+---
+
+## 10. Known quirks, gaps and TODOs (useful when changing the code)
+
+1. **Auth is fake.** `useAuth` uses localStorage and hard-coded credentials. `firebase/auth` is initialized but unused. Anyone can set the localStorage key. Real protection must come from Firebase RTDB security rules or from switching to `signInWithEmailAndPassword`.
+2. **Alerts are generated client-side** in the admin's browser (see §7.5). They are missed when no admin is online and duplicated when several admins are online. A Cloud Function would be the robust alternative.
+3. **Address selector** (Banaybanay / Lupon / Mati) in `Dashboard.tsx` is UI only. `selectedAddress` is not used to filter readings or sensors, and readings have no location field.
+4. **`<html class="dark">` is always set** in `layout.tsx`, so any Tailwind `dark:` classes (e.g. the trend period toggle) always apply, while the rest of the UI themes via the `isDarkMode` prop (default light). Theming is inconsistent.
+5. **Theme state is not persisted.** It resets to light on reload, and the sidebar and Header each toggle the same Dashboard state.
+6. `AlertPanel.tsx` is unused. The `@radix-ui/*` and `class-variance-authority` packages are unused.
+7. Two CSV exporters exist: `utils.exportCSV` (EventTable, formatted timestamps) and `Dashboard.downloadHistory` (Header, ISO timestamps).
+8. "Peak Magnitude" KPI is labeled "Today's highest" but is actually the max over the loaded history (≤500 readings). Analytics are also limited to those 500 readings.
+9. `sensor.online` from the DB is ignored. Status is purely `lastSeen` within 60s, so device clocks must be synced (NTP) or sensors will appear offline.
+10. Announcements have an `active` flag but no UI to deactivate. The only options are delete or edit.
+11. The login page side panel shows hard-coded demo stats, not live data.
+12. README is partly outdated (says Next 15, Vercel, and an older file tree).
+
+---
+
+## 11. Conventions for making changes
+
+- All components are client components. Add `"use client"` to new hooks and components that use state or effects.
+- Import with the `@/` alias (`@/hooks/...`, `@/utils`, `@/types`).
+- New Firebase data: add a type in `src/types/index.ts`, a hook in `src/hooks/` that uses `onValue` + cleanup and guards `if (!db)`, normalize timestamps with `normalizeTimestamp`, then pass the data down from `Dashboard.tsx` (or from `admin/page.tsx` for admin-only data).
+- Make paths configurable with `process.env.NEXT_PUBLIC_FIREBASE_<NAME>_PATH || "/default"`.
+- Styling: Tailwind classes merged with `cn()`. Pass `isDarkMode` to components and branch class strings on it.
+- Magnitude thresholds live **only** in `utils/index.ts` (`NORMAL_THRESHOLD`, `STRONG_THRESHOLD`). Some charts and the AlertPanel legend also hard-code `10.5` / `12`, so update those too if the thresholds change.
+- Keep the app compatible with `output: "export"`: no API routes, no server actions, no `getServerSideProps`-style data fetching.

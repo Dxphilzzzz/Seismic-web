@@ -68,6 +68,8 @@ Add your environment variables in the Vercel dashboard under **Settings → Envi
   timestamp: number
 ```
 
+The readings are written by the Orange Pi seismic node (replacing the ESP32): one every 2 s, keyed by epoch ms, plus a heartbeat at `/sensors/{nodeId}` (`name, lastSeen, online, batteryVoltage, solarVoltage, firmware`). The full contract shared with the mobile app and the node is in [FIREBASE_CONTRACT.md](./FIREBASE_CONTRACT.md).
+
 ## Dashboard Features
 
 | Feature | Description |
