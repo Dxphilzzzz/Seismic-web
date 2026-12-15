@@ -3,6 +3,7 @@ import { twMerge } from "tailwind-merge";
 import { format } from "date-fns";
 import type {
   SeismicHistoryEntry,
+  SeismicEvent,
   AlertLevel,
   AnalyticsData,
   IntensityStatus,
@@ -122,87 +123,134 @@ export function getAlertLevel(magnitude: number): AlertLevel {
   };
 }
 
+/**
+ * Same as the node's dashboard (SeismicModel.analytics):
+ * average / peak / lowest = PGA (gal) of the loaded readings;
+ * daily / hourly / most frequent intensity = detected EVENTS, not readings.
+ */
 export function computeAnalytics(
   history: SeismicHistoryEntry[],
+  events: SeismicEvent[],
+  now = Date.now(),
 ): AnalyticsData {
-  if (history.length === 0) {
-    return {
-      averageMagnitude: 0,
-      peakMagnitude: 0,
-      lowestMagnitude: 0,
-      dailyEventCount: 0,
-      eventsPerHour: 0,
-      mostFrequentIntensity: "WEAK",
-    };
+  let sum = 0;
+  let n = 0;
+  let peak = -Infinity;
+  let lowest = Infinity;
+  for (const r of history) {
+    if (r.pga == null) continue;
+    sum += r.pga;
+    n += 1;
+    peak = Math.max(peak, r.pga);
+    lowest = Math.min(lowest, r.pga);
   }
 
-  const magnitudes = history.map((h) => h.magnitude);
-  const avg = magnitudes.reduce((a, b) => a + b, 0) / magnitudes.length;
-  const peak = Math.max(...magnitudes);
-  const lowest = Math.min(...magnitudes);
-  const now = Date.now();
-  const oneDayAgo = now - 24 * 60 * 60 * 1000;
-  const oneHourAgo = now - 60 * 60 * 1000;
-
-  const statusCounts = history.reduce(
-    (acc, h) => {
-      const status = h.status || classifyMagnitude(h.magnitude);
-      acc[status] = (acc[status] || 0) + 1;
-      return acc;
-    },
-    {} as Record<IntensityStatus, number>,
-  );
-
-  const mostFrequent =
-    (Object.entries(statusCounts).sort(([, a], [, b]) => b - a)[0]?.[0] as
-      IntensityStatus | undefined) || "WEAK";
+  const counts = new Map<number, number>();
+  let daily = 0;
+  let hourly = 0;
+  for (const e of events) {
+    counts.set(e.peis.level, (counts.get(e.peis.level) ?? 0) + 1);
+    if (e.start > now - 86_400_000) daily += 1;
+    if (e.start > now - 3_600_000) hourly += 1;
+  }
+  // Most frequent level; on a tie, the higher level.
+  const top = [...counts.entries()].sort(([la, a], [lb, b]) => b - a || lb - la)[0];
+  const mostFrequent = top ? events.find((e) => e.peis.level === top[0])!.peis : null;
 
   return {
-    averageMagnitude: avg,
-    peakMagnitude: peak,
-    lowestMagnitude: lowest,
-    dailyEventCount: history.filter(
-      (h) => normalizeTimestamp(h.timestamp) > oneDayAgo,
-    ).length,
-    eventsPerHour: history.filter(
-      (h) => normalizeTimestamp(h.timestamp) > oneHourAgo,
-    ).length,
+    averagePga: n ? sum / n : null,
+    peakPga: n ? peak : null,
+    lowestPga: n ? lowest : null,
+    dailyEventCount: daily,
+    eventsPerHour: hourly,
     mostFrequentIntensity: mostFrequent,
   };
 }
 
-export function exportCSV(data: SeismicHistoryEntry[]): void {
-  const headers = ["Timestamp", "Magnitude", "Status", "X", "Y", "Z"];
-  const rows = data.map((d) => [
-    formatTimestamp(d.timestamp),
+/** Columns of the node dashboard's export (SIM/web/ui/assets/js/utils/exporter.js). */
+const EXPORT_HEADERS = [
+  "Timestamp",
+  "PEIS",
+  "PGA (gal)",
+  "Total accel. (m/s2)",
+  "App status",
+  "X",
+  "Y",
+  "Z",
+];
+
+interface ExportRow {
+  timestamp: number;
+  pga: number | null;
+  peis: { roman: string } | null;
+  magnitude: number;
+  status: IntensityStatus;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Events are exported by when they began, like the node's event log. */
+const eventRow = (e: SeismicEvent): ExportRow => ({ ...e, timestamp: e.start });
+
+function toExportRows(rows: (SeismicHistoryEntry | SeismicEvent)[]): ExportRow[] {
+  return rows.map((r) => ("start" in r ? eventRow(r) : r));
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const csvCell = (value: string) =>
+  /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+
+export function exportCSV(
+  data: (SeismicHistoryEntry | SeismicEvent)[],
+  { isoTime = false } = {},
+): void {
+  const time = isoTime
+    ? (ts: number) => new Date(ts).toISOString()
+    : formatTimestamp;
+  const rows = toExportRows(data).map((d) => [
+    time(d.timestamp),
+    d.peis ? d.peis.roman : "",
+    d.pga == null ? "" : d.pga.toFixed(2),
     d.magnitude.toFixed(4),
     d.status,
     d.x.toFixed(4),
     d.y.toFixed(4),
     d.z.toFixed(4),
   ]);
-
-  const csv = [headers, ...rows].map((r) => r.join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `seismic-events-${format(new Date(), "yyyyMMdd-HHmmss")}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const csv = [EXPORT_HEADERS, ...rows]
+    .map((r) => r.map(csvCell).join(","))
+    .join("\n");
+  download(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    `seismic-events-${format(new Date(), "yyyyMMdd-HHmmss")}.csv`,
+  );
 }
 
-export async function exportExcel(data: SeismicHistoryEntry[]): Promise<void> {
+export async function exportExcel(
+  data: (SeismicHistoryEntry | SeismicEvent)[],
+): Promise<void> {
   const XLSX = await import("xlsx");
   const ws = XLSX.utils.json_to_sheet(
-    data.map((d) => ({
+    toExportRows(data).map((d) => ({
       Timestamp: formatTimestamp(d.timestamp),
-      Magnitude: d.magnitude,
-      Status: d.status,
+      PEIS: d.peis ? d.peis.roman : "",
+      "PGA (gal)": d.pga ?? "",
+      "Total accel. (m/s2)": d.magnitude,
+      "App status": d.status,
       X: d.x,
       Y: d.y,
       Z: d.z,
     })),
+    { header: EXPORT_HEADERS },
   );
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Seismic Events");

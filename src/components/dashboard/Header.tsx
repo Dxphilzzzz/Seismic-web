@@ -240,7 +240,7 @@ export function Header({
                   isDarkMode ? "text-slate-300" : "text-slate-700",
                 )}
               >
-                ESP32 · MPU6050 · Firebase
+                Orange Pi · ADXL355 · Firebase
               </p>
             </div>
           </div>

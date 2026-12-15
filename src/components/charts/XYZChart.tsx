@@ -52,7 +52,7 @@ export function XYZChart({ chartData, isDarkMode = false }: XYZChartProps) {
               isDarkMode ? "text-gray-500" : "text-slate-500",
             )}
           >
-            Multi-axis accelerometer readings from MPU6050
+            Multi-axis accelerometer readings from ADXL355
           </p>
         </div>
       </div>

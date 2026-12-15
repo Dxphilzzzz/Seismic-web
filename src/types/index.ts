@@ -1,14 +1,44 @@
+import type { PeisInfo } from "@/utils/intensity";
+
+/** One /readings record (see FIREBASE_CONTRACT.md). */
 export interface SeismicReading {
+  /** TOTAL acceleration incl. gravity, m/s² (≈ 9.78 at rest). Not a Richter magnitude. */
   magnitude: number;
   status: "WEAK" | "MODERATE" | "STRONG";
   x: number;
   y: number;
   z: number;
   timestamp: number;
+  /** Band-limited PGA (0.1–25 Hz, gravity removed), gal: the highest of the 2-s window.
+   *  Optional: only sent once the node's `firebase.send_pga_events` is on. */
+  pga?: number;
 }
 
-export interface SeismicHistoryEntry extends SeismicReading {
+export interface SeismicHistoryEntry extends Omit<SeismicReading, "pga"> {
   id: string;
+  pga: number | null;
+  /** PEIS intensity estimated from pga (null without pga). */
+  peis: PeisInfo | null;
+}
+
+/** One /events record: an earthquake-like event detected by the node (STA/LTA). */
+export interface SeismicEventRecord {
+  start: number;
+  end: number;
+  /** The strongest second */
+  timestamp: number;
+  pga: number;
+  magnitude: number;
+  status: "WEAK" | "MODERATE" | "STRONG";
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface SeismicEvent extends SeismicEventRecord {
+  id: string;
+  durationS: number;
+  peis: PeisInfo;
 }
 
 export type IntensityStatus = "WEAK" | "MODERATE" | "STRONG";
@@ -21,12 +51,14 @@ export interface AlertLevel {
 }
 
 export interface AnalyticsData {
-  averageMagnitude: number;
-  peakMagnitude: number;
-  lowestMagnitude: number;
+  /** PGA (gal) of the loaded readings; null when none carries a PGA. */
+  averagePga: number | null;
+  peakPga: number | null;
+  lowestPga: number | null;
+  /** Detected EVENTS, not readings. */
   dailyEventCount: number;
   eventsPerHour: number;
-  mostFrequentIntensity: IntensityStatus;
+  mostFrequentIntensity: PeisInfo | null;
 }
 
 export interface ChartDataPoint {
@@ -37,6 +69,7 @@ export interface ChartDataPoint {
   z: number;
   timestamp: number;
   status?: IntensityStatus;
+  pga: number | null;
 }
 
 export interface SensorNode {

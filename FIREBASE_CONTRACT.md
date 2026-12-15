@@ -1,6 +1,6 @@
 # Firebase contract: seismic node ↔ web app ↔ mobile app
 
-**Identical copies live in all three repos:** `SIM/` (the Orange Pi node), `Seismic-web/`, `Seismic_App/`. When you change one, copy it to the other two. Last updated **2026-12-14**.
+**Identical copies live in all three repos:** `SIM/` (the Orange Pi node), `Seismic-web/`, `Seismic_App/`. When you change one, copy it to the other two. Last updated **2026-12-16**.
 
 Project `seismic-monitoring-system`, Realtime Database
 `https://seismic-monitoring-system-default-rtdb.asia-southeast1.firebasedatabase.app`.
@@ -10,12 +10,13 @@ Project `seismic-monitoring-system`, Realtime Database
 | Path | Written by | Read by |
 |---|---|---|
 | `/readings/{ts}` | **The seismic node** (Orange Pi One + ADXL355, service `seismic-uplink`, code `SIM/uplink/`). Before: an ESP32 + MPU6050. | web `useSeismicData.ts` (`NEXT_PUBLIC_FIREBASE_READINGS_PATH`, default `/readings`); mobile `FirebaseSensorService` (`FIREBASE_READINGS_PATH`, default `readings`) |
+| `/events/{start}` | the node (one per detected event, since 2026-12-16; needs `firebase.send_pga_events`) | web `useEvents.ts` (`NEXT_PUBLIC_FIREBASE_EVENTS_PATH`, default `/events`). Mobile: not yet |
 | `/sensors/{nodeId}` | the node (heartbeat, every 30 s) | web admin `useSensors.ts` (`SensorStatusPanel`, offline alerts) |
 | `/announcements`, `/announcementLogs` | mobile admin | mobile, web |
 | `/announcements`, `/activityLogs`, `/alerts` | web admin | web |
 | `seismic/history`, `seismic/live` | the OLD ESP32 firmware only | **nobody**: legacy data with broken timestamps (ms since boot, or negative). Safe to delete; a backup is `SIM/seismic-monitoring-system-default-rtdb-export.json` |
 
-## `/readings/{ts}`: exactly 6 fields
+## `/readings/{ts}`: the 6 fields, plus optional `pga`
 
 ```
 /readings/1797165319000
@@ -23,13 +24,38 @@ Project `seismic-monitoring-system`, Realtime Database
     status    : "WEAK" | "MODERATE" | "STRONG"   # < 10.5 / 10.5 to < 12 / ≥ 12
     x, y, z   : number   # m/s², the axes at the peak sample
     timestamp : number   # epoch ms (NTP-synced; the node sends nothing before the sync)
+    pga       : number   # OPTIONAL (2026-12-16): gal, 0.1–25 Hz band-pass, gravity removed;
+                         # the HIGHEST of the 2-s window. Missing in the first 5 s after the
+                         # node starts and in every reading sent before send_pga_events was on.
 ```
+
+`pga` drives the PEIS intensity (I–X) shown by the node's dashboard and the web app: Worden et al. (2012) PGA → MMI, then PEIS ≈ MMI; thresholds (gal) II 0.8, III 2.9, IV 12.9, V 44.5, VI 83, VII 155, VIII 288, IX 1000 (`SIM/web/ui/assets/js/utils/intensity.js` = `Seismic-web/src/utils/intensity.ts`). The mobile app ignores it (its model reads only the 6 fields).
 
 - **Key = the timestamp in ms**, as a 13-digit string. It sorts by time for `orderByKey().limitToLast(500)` (both apps), and a retry overwrites instead of duplicating.
 - **Rate:** one reading per 2 s (the peak of the window), and a MODERATE/STRONG reading at once. About 43,000 readings a day (~5–6 MB). After an internet outage the node sends the newest minute first, then catches up on up to 24 h.
-- **Exactly these fields:** the rules reject a 7th. Adding a field (e.g. PGA in gal, intensity) means changing **together**: `Seismic_App/database.rules.json`, the mobile model `SeismicData.fromRealtimeDatabase`, the web types (`src/types/index.ts`) and normalizer, and the node (`SIM/uplink/firebase.py reading_record`).
+- **Exactly these fields:** the rules reject anything else (`pga` is the only optional one). Adding a field means changing **together**: `Seismic_App/database.rules.json`, the mobile model `SeismicData.fromRealtimeDatabase`, the web types (`src/types/index.ts`) and normalizer, and the node (`SIM/uplink/firebase.py reading_record`).
 - **Thresholds 10.5 / 12** are hard-coded in both apps (web `src/utils/index.ts`, plus some charts) and in `SIM/config.yaml`. Change all of them together or not at all.
 - **Online/offline:** both apps call the sensor offline when the newest reading is more than 60 s old (the mobile app also when it is in the future).
+
+## `/events/{start}`: exactly 9 fields (2026-12-16)
+
+One record per earthquake-like event the node detected (STA/LTA trigger + ≥ 3 s of sustained shaking; knocks are rejected), key = `start` in epoch ms. Written once by the uplink (`SIM/uplink/firebase.py event_record`); events whose time was not NTP-verified are never sent. Events deleted on the node later (e.g. test shakes) stay in Firebase: delete them in the console.
+
+```
+/events/1797165300000
+    start, end : number   # epoch ms of the trigger
+    timestamp  : number   # epoch ms of the strongest second
+    pga        : number   # gal, the event's band-limited peak -> PEIS
+    magnitude  : number   # that second on the apps' scale (m/s², incl. gravity)
+    status     : "WEAK" | "MODERATE" | "STRONG"
+    x, y, z    : number   # m/s²
+```
+
+The web app's event log, activity trend, Total/Last Event and daily/hourly counts use these, not the readings (as on the node's dashboard). The 500 Hz waveforms stay on the node.
+
+### Switching it on (`SIM/config.yaml` `firebase.send_pga_events`, default `false`)
+
+The node sends `pga` and `/events` only when this is `true`. **Order:** (1) publish `Seismic_App/database.rules.json` (it accepts `pga` and `/events`; checked 18/18 on the emulator on 2026-12-16), (2) deploy the web app, (3) set `send_pga_events: true` on the node and restart `seismic-uplink`. With the old rules a reading with `pga` is refused and the uplink goes to `auth_error` (nothing is lost: the rows stay pending; set it back to `false`). Before step 3 the web app shows "Waiting for PGA from the node" and an empty event log; the mobile app is unaffected either way.
 
 ## `/sensors/{nodeId}`: exactly 6 fields
 
@@ -73,7 +99,8 @@ Tested on the local Database emulator: 46/46 checks (the node's writes, both app
 
 | Path | Read | Write |
 |---|---|---|
-| `/readings` | public | `sensor` claim only, exactly 6 fields, timestamp ≤ server time + 5 min, no deletes |
+| `/readings` | public | `sensor` claim only, exactly 6 fields + optional `pga` (number ≥ 0; **not yet published**), timestamp ≤ server time + 5 min, no deletes |
+| `/events` | public | `sensor` claim only, exactly 9 fields, `end ≥ start`, `start` ≤ server time + 5 min, no deletes (**added 2026-12-16, not yet published**) |
 | `/sensors` | public | `sensor` claim only, exactly 6 fields |
 | `/seismic` (old ESP32) | `admin` claim | nobody |
 | `/announcements` | public (mobile drafts too: the web dashboard's query reads all) | `admin` claim; either app's format (`published`/`updatedAt` or `active`/`tone`/`createdBy`), fields checked, `createdBy` = own email, `createdAt` never changes |
@@ -105,13 +132,11 @@ The export of 2026-12-14 shows one announcement in the mobile format and web act
 
 ## What the node has that Firebase doesn't (yet)
 
-The node's own offline dashboard (Wi-Fi portal at `http://10.0.0.1`) also shows things the apps can't get from the 6-field record:
-- PGA in gal (gravity removed, 0.1–25 Hz)
-- detected **events** (STA/LTA)
+Since 2026-12-16 Firebase can carry PGA (`/readings` `pga`) and the detected events (`/events`), once `send_pga_events` is on. The node's own offline dashboard (Wi-Fi portal at `http://10.0.0.1`) still also shows:
 - 500 Hz event waveforms
 - a 3-trace live seismograph
 - day/month/year comparisons
 - GPS state
 - node health
 
-Bringing any of these to the apps is a planned **later** step, done as one coordinated change: rules + mobile model + web types + node uplink. Until then the apps treat every reading as an "event" (a known app quirk, documented in `webapp.md` and `mobileapp.md`).
+Bringing any of these to the apps is done as one coordinated change: rules + mobile model + web types + node uplink. The web app uses `pga` and `/events` since 2026-12-16; the **mobile app still treats every reading as an "event"** and shows no PEIS (documented in `mobileapp.md`).

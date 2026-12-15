@@ -9,77 +9,96 @@ import {
   Server,
   TrendingUp,
 } from "lucide-react";
-import type { SeismicHistoryEntry, SeismicReading } from "@/types";
-import { cn, formatTimestamp, getMagnitudeColor, getStatusBg } from "@/utils";
+import type { SeismicEvent, SeismicHistoryEntry } from "@/types";
+import { cn, formatTime, formatTimestamp, getStatusBg } from "@/utils";
+import { TONE_COLOR } from "@/utils/intensity";
 
 interface KPICardsProps {
   role?: "public" | "admin";
-  liveData: SeismicReading | null;
+  liveData: SeismicHistoryEntry | null;
   history: SeismicHistoryEntry[];
+  events: SeismicEvent[];
   isConnected: boolean;
   isLoading: boolean;
   isDarkMode?: boolean;
 }
 
+/*
+ * Same cards as the node's dashboard (SIM/web/ui KpiView): intensity first.
+ * Current Intensity = PEIS from the newest reading's PGA; Peak Intensity = the
+ * loaded reading with the highest PGA; events = the node's detected events.
+ */
 export function KPICards({
   role = "public",
   liveData,
   history,
+  events,
   isConnected,
   isLoading,
   isDarkMode = false,
 }: KPICardsProps) {
-  const peakMagnitude = history.length
-    ? Math.max(...history.map((h) => h.magnitude))
-    : 0;
-  const lastEvent = history[0];
+  let peak: SeismicHistoryEntry | null = null;
+  for (const r of history)
+    if (r.pga != null && (!peak || r.pga > (peak.pga ?? -1))) peak = r;
+  const since = history.length ? history[history.length - 1].timestamp : null;
+  const lastEvent = events[0];
+  const live = liveData?.peis ?? null;
+  const noPga = history.length > 0 && !history.some((r) => r.pga != null);
 
   const allCards = [
     {
-      id: "magnitude",
-      label: "Current Magnitude",
-      value: liveData ? liveData.magnitude.toFixed(3) : "-",
-      icon: Activity,
-      color: liveData ? getMagnitudeColor(liveData.magnitude) : "#3B82F6",
-      sub: "m/s2",
-    },
-    {
       id: "intensity",
       label: "Current Intensity",
-      value: liveData?.status ?? "-",
+      value: live ? `PEIS ${live.roman}` : "-",
       icon: AlertTriangle,
-      color: liveData ? getMagnitudeColor(liveData.magnitude) : "#22C55E",
-      sub: "Seismic Level",
+      color: live ? TONE_COLOR[live.tone] : "#22C55E",
+      sub: live
+        ? live.name
+        : noPga
+          ? "Waiting for PGA from the node"
+          : "PHIVOLCS scale, estimated from PGA",
       badge: true,
-      status: liveData?.status,
+      status: live?.tone,
+    },
+    {
+      id: "pga",
+      label: "Ground Acceleration (PGA)",
+      value: liveData?.pga != null ? liveData.pga.toFixed(2) : "-",
+      icon: Activity,
+      color: live ? TONE_COLOR[live.tone] : "#3B82F6",
+      sub: "gal · gravity removed",
+      title:
+        "Peak ground acceleration of the last 2 s, 0.1–25 Hz, gravity removed. 1 gal = 1 cm/s².",
     },
     {
       id: "peak",
-      label: "Peak Magnitude",
-      value: peakMagnitude ? peakMagnitude.toFixed(3) : "-",
+      label: "Peak Intensity",
+      value: peak?.peis ? `PEIS ${peak.peis.roman}` : "-",
       icon: TrendingUp,
-      color: "#F59E0B",
-      sub: "Today's highest",
+      color: peak?.peis ? TONE_COLOR[peak.peis.tone] : "#F59E0B",
+      sub:
+        peak && peak.pga != null
+          ? `PGA ${peak.pga.toFixed(2)} gal at ${formatTime(peak.timestamp)}` +
+            (since ? ` · since ${formatTime(since)}` : "")
+          : "Waiting for readings",
     },
     {
       id: "events",
       label: "Total Events",
-      value: history.length.toString(),
+      value: events.length.toString(),
       icon: Database,
       color: "#3B82F6",
-      sub: "Recorded events",
+      sub: "Detected by the node",
     },
     {
       id: "lastEvent",
       label: "Last Event",
-      value: lastEvent
-        ? formatTimestamp(lastEvent.timestamp).split(",")[1]?.trim() || "-"
-        : "-",
+      value: lastEvent ? formatTime(lastEvent.start) : "-",
       icon: Clock,
       color: "#8B5CF6",
       sub: lastEvent
-        ? formatTimestamp(lastEvent.timestamp).split(",")[0]
-        : "No events",
+        ? `${formatTimestamp(lastEvent.start).split(" ").slice(0, 3).join(" ")} · PEIS ${lastEvent.peis.roman}`
+        : "No events recorded",
     },
     {
       id: "health",
@@ -94,7 +113,7 @@ export function KPICards({
   const cards =
     role === "public"
       ? allCards.filter((card) =>
-          ["magnitude", "intensity", "peak", "health"].includes(card.id),
+          ["intensity", "pga", "peak", "health"].includes(card.id),
         )
       : allCards;
 
@@ -119,7 +138,7 @@ export function KPICards({
                 ? "border border-white/10 bg-[#475569]/90 text-slate-100"
                 : "border border-slate-200 bg-white/90 text-slate-800 shadow-sm",
               card.id === "intensity" &&
-                liveData?.status === "STRONG" &&
+                live?.tone === "STRONG" &&
                 "alert-strong",
             )}
           >
@@ -178,6 +197,7 @@ export function KPICards({
               )}
 
               <p
+                title={"title" in card ? card.title : undefined}
                 className={cn(
                   "mt-1 truncate text-xs",
                   isDarkMode ? "text-slate-300" : "text-slate-500",

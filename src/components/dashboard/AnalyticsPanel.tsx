@@ -10,40 +10,47 @@ import {
   TrendingUp,
   Zap,
 } from "lucide-react";
-import type { IntensityStatus, SeismicHistoryEntry } from "@/types";
+import type { SeismicEvent, SeismicHistoryEntry } from "@/types";
 import { cn, computeAnalytics, getStatusBg } from "@/utils";
 
 interface AnalyticsPanelProps {
   history: SeismicHistoryEntry[];
+  events: SeismicEvent[];
   isDarkMode?: boolean;
 }
 
+const gal = (v: number | null) => (v == null ? "-" : v.toFixed(2));
+
+/** Same tiles as the node's dashboard: PGA of the readings, counts of detected events. */
 export function AnalyticsPanel({
   history,
+  events,
   isDarkMode = false,
 }: AnalyticsPanelProps) {
-  const analytics = computeAnalytics(history);
+  const analytics = computeAnalytics(history, events);
+  const most = analytics.mostFrequentIntensity;
+  const empty = history.length === 0;
   const metrics = [
     {
-      label: "Average Magnitude",
-      value: analytics.averageMagnitude.toFixed(4),
+      label: "Average PGA",
+      value: gal(analytics.averagePga),
       icon: Activity,
       color: "#3B82F6",
-      unit: "m/s2",
+      unit: "gal",
     },
     {
-      label: "Peak Magnitude",
-      value: analytics.peakMagnitude.toFixed(4),
+      label: "Peak PGA",
+      value: gal(analytics.peakPga),
       icon: TrendingUp,
       color: "#EF4444",
-      unit: "m/s2",
+      unit: "gal",
     },
     {
-      label: "Lowest Magnitude",
-      value: analytics.lowestMagnitude.toFixed(4),
+      label: "Lowest PGA",
+      value: gal(analytics.lowestPga),
       icon: TrendingDown,
       color: "#22C55E",
-      unit: "m/s2",
+      unit: "gal",
     },
     {
       label: "Daily Event Count",
@@ -60,11 +67,11 @@ export function AnalyticsPanel({
       unit: "events / hr",
     },
     {
-      label: "Most Frequent",
-      value: analytics.mostFrequentIntensity,
+      label: "Most Frequent Intensity",
+      value: most ? `PEIS ${most.roman}` : "None",
       icon: Tag,
       color: "#22C55E",
-      unit: "intensity level",
+      unit: "of detected events",
       isBadge: true,
     },
   ];
@@ -100,7 +107,8 @@ export function AnalyticsPanel({
               isDarkMode ? "text-gray-500" : "text-slate-500",
             )}
           >
-            Computed statistics from all {history.length} recorded events
+            From the last {history.length} readings and {events.length}{" "}
+            recorded events
           </p>
         </div>
       </div>
@@ -140,11 +148,16 @@ export function AnalyticsPanel({
               </p>
               {metric.isBadge ? (
                 <span
-                  className={`inline-flex rounded border px-2 py-0.5 font-mono text-xs font-bold ${getStatusBg(
-                    metric.value as IntensityStatus,
-                  )}`}
+                  className={cn(
+                    "inline-flex rounded border px-2 py-0.5 font-mono text-xs font-bold",
+                    most
+                      ? getStatusBg(most.tone)
+                      : isDarkMode
+                        ? "border-white/10 text-slate-400"
+                        : "border-slate-200 text-slate-500",
+                  )}
                 >
-                  {history.length === 0 ? "-" : metric.value}
+                  {empty ? "-" : metric.value}
                 </span>
               ) : (
                 <>
@@ -152,7 +165,7 @@ export function AnalyticsPanel({
                     className="font-mono text-xl font-bold tabular-nums"
                     style={{ color: metric.color }}
                   >
-                    {history.length === 0 ? "-" : metric.value}
+                    {empty ? "-" : metric.value}
                   </p>
                   <p className="mt-1 text-xs text-gray-600">{metric.unit}</p>
                 </>

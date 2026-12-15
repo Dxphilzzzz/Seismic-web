@@ -4,10 +4,12 @@
  * Live Seismograph: the same display as the node's own dashboard
  * (SIM/web/ui/assets/js/charts/TraceChart.js + views/SeismographView.js).
  *
- * One trace per channel (BNBY.HNZ / HNN / HNE = Z, Y, X), stacked, each centred
- * on zero and auto-scaled to its peak in the window (scale printed in gal),
- * dashed time lines, a min/max envelope per pixel column on a <canvas>.
- * "Combined" draws |a| of the three axes up from a baseline.
+ * Show: Combined (default) = |a| of the three axes, drawn as a solid band from
+ * -peak to +peak of each pixel column, centred like the axis traces; All 3 =
+ * Z (vertical), Y, X (horizontal) stacked; Z only. Each trace is centred on zero
+ * and auto-scaled to its peak in the window (scale printed in gal), dashed time
+ * lines, a min/max envelope per pixel column on a <canvas>. The readout shows the
+ * newest PGA and its PEIS intensity; traces turn yellow at PEIS IV–V, red at VI+.
  *
  * Difference from the node: Firebase gets ONE reading per 2 s (the peak of
  * each window, x/y/z at that peak, gravity included), not the node's 50 Hz
@@ -21,31 +23,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Activity } from "lucide-react";
 import type { SeismicHistoryEntry } from "@/types";
-import { cn, classifyMagnitude, getMagnitudeColor } from "@/utils";
+import { cn } from "@/utils";
+import { TONE_COLOR } from "@/utils/intensity";
 
-const STATION = "BNBY"; // node.station in the node's config.yaml
 const GAP_MS = 7_000; // > 3 missing 2-s readings breaks the line
 const MIN_SCALE = 0.002; // m/s² (0.2 gal): quiet noise still looks like a trace
 const STEPS = [5, 10, 15, 30, 60, 120, 300].map((s) => s * 1000);
 const SILENT_AFTER_MS = 15_000;
-const NAMES = { z: "HNZ", y: "HNN", x: "HNE" } as const;
 
-type Mode = "all" | "z" | "combined";
+type Mode = "combined" | "all" | "z";
 type Key = "x" | "y" | "z" | "m";
 interface Channel {
   key: Key;
+  label: string;
   sub: string;
-  positive?: boolean;
+  /** |a| is never negative: draw a solid band -peak..+peak per pixel column. */
+  mirror?: boolean;
 }
 
 const MODES: Record<Mode, Channel[]> = {
+  combined: [{ key: "m", label: "Combined", sub: "X+Y+Z", mirror: true }],
   all: [
-    { key: "z", sub: "Z" },
-    { key: "y", sub: "Y" },
-    { key: "x", sub: "X" },
+    { key: "z", label: "Z", sub: "Vertical" },
+    { key: "y", label: "Y", sub: "Horizontal" },
+    { key: "x", label: "X", sub: "Horizontal" },
   ],
-  z: [{ key: "z", sub: "Z (vertical)" }],
-  combined: [{ key: "m", sub: "|a| X+Y+Z", positive: true }],
+  z: [{ key: "z", label: "Z", sub: "Vertical" }],
 };
 
 interface Trace {
@@ -150,7 +153,7 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState) {
   s.channels.forEach((channel, row) => {
     const top = row * rowH;
     const textMid = top + rowH / 2;
-    const mid = channel.positive ? top + rowH * 0.92 : textMid;
+    const mid = textMid;
     const values = trace[channel.key];
 
     ctx.strokeStyle = colors.rule;
@@ -164,20 +167,16 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState) {
     let peak = 0;
     for (const v of values) peak = Math.max(peak, Math.abs(v));
     const scale = Math.max(peak, MIN_SCALE);
-    const amp = channel.positive ? rowH * 0.82 : (rowH / 2) * 0.9;
+    const amp = (rowH / 2) * 0.9;
 
-    const label =
-      channel.key === "m" ? `${STATION} |a|` : `${STATION}.${NAMES[channel.key]}`;
     ctx.fillStyle = colors.label;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = `600 ${W < 480 ? 11 : 13}px ${colors.font}`;
-    ctx.fillText(label, 4, textMid - 7);
+    ctx.fillText(channel.label, 4, textMid - 7);
     ctx.fillStyle = colors.tick;
     ctx.font = `10px ${colors.font}`;
-    const range = `${channel.positive ? "max " : "±"}${(scale * 100).toFixed(
-      scale < 0.1 ? 2 : 1,
-    )} gal`;
+    const range = `±${(scale * 100).toFixed(scale < 0.1 ? 2 : 1)} gal`;
     ctx.fillText(`${channel.sub} ${range}`, 4, textMid + 8);
 
     ctx.save();
@@ -187,6 +186,31 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState) {
     ctx.strokeStyle = colors.line;
     ctx.lineWidth = 1;
     ctx.lineJoin = "round";
+    if (channel.mirror) {
+      // Solid band: one vertical stroke per pixel column, -peak .. +peak.
+      ctx.beginPath();
+      let barCol: number | null = null;
+      let colPeak = 0;
+      const flushBar = () => {
+        if (barCol === null) return;
+        const h = Math.max((colPeak / scale) * amp, 0.5);
+        ctx.moveTo(barCol, mid - h);
+        ctx.lineTo(barCol, mid + h);
+      };
+      for (let i = 0; i < t.length; i++) {
+        const x = Math.floor(xOf(t[i])) + 0.5;
+        if (x !== barCol) {
+          flushBar();
+          barCol = x;
+          colPeak = 0;
+        }
+        colPeak = Math.max(colPeak, Math.abs(values[i]));
+      }
+      flushBar();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     ctx.beginPath();
     let col: number | null = null;
     let lo = 0;
@@ -228,17 +252,18 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState) {
 
 interface SeismographProps {
   history: SeismicHistoryEntry[];
-  currentMagnitude: number;
+  /** The newest reading: its PGA and PEIS are the readout. */
+  live: SeismicHistoryEntry | null;
   isDarkMode?: boolean;
 }
 
 export function Seismograph({
   history,
-  currentMagnitude,
+  live,
   isDarkMode = false,
 }: SeismographProps) {
   const [windowMinutes, setWindowMinutes] = useState(5);
-  const [mode, setMode] = useState<Mode>("all");
+  const [mode, setMode] = useState<Mode>("combined");
   const [frozen, setFrozen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const boxRef = useRef<HTMLDivElement>(null);
@@ -246,8 +271,9 @@ export function Seismograph({
   const sizeRef = useRef({ w: 0, h: 0 });
   const stateRef = useRef<DrawState | null>(null);
 
-  const status = classifyMagnitude(currentMagnitude);
-  const color = getMagnitudeColor(currentMagnitude);
+  const peis = live?.peis ?? null;
+  const status = peis?.tone ?? "WEAK";
+  const color = TONE_COLOR[status];
   const windowMs = windowMinutes * 60_000;
   const trace = useMemo(() => buildTrace(history, windowMs), [history, windowMs]);
   const end = trace.t.length ? trace.t[trace.t.length - 1] : 0;
@@ -340,7 +366,8 @@ export function Seismograph({
                 isDarkMode ? "text-gray-500" : "text-slate-500",
               )}
             >
-              Ground acceleration X/Y/Z, one reading per 2 s (gravity removed)
+              Ground acceleration X/Y/Z, one reading per 2 s (gravity
+              removed)
             </p>
           </div>
         </div>
@@ -368,9 +395,9 @@ export function Seismograph({
               onChange={(e) => setMode(e.target.value as Mode)}
               className={selectClass}
             >
-              <option value="all">All 3</option>
-              <option value="z">Z only</option>
               <option value="combined">Combined</option>
+              <option value="all">All 3 (X, Y, Z)</option>
+              <option value="z">Z only</option>
             </select>
           </label>
           <label className={fieldClass}>
@@ -381,26 +408,26 @@ export function Seismograph({
             />
             Freeze
           </label>
-          <LegendItem color="#22C55E" label="Normal <10.5" isDarkMode={isDarkMode} />
-          <LegendItem color="#F59E0B" label="Moderate <12" isDarkMode={isDarkMode} />
-          <LegendItem color="#EF4444" label="Strong >=12" isDarkMode={isDarkMode} />
+          <LegendItem color={TONE_COLOR.WEAK} label="PEIS I–III" isDarkMode={isDarkMode} />
+          <LegendItem color={TONE_COLOR.MODERATE} label="PEIS IV–V" isDarkMode={isDarkMode} />
+          <LegendItem color={TONE_COLOR.STRONG} label="PEIS VI+" isDarkMode={isDarkMode} />
         </div>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <span className="font-mono text-xs uppercase tracking-widest text-gray-500">
-          Current
+          PGA
         </span>
         <span
           className="font-mono text-3xl font-bold tabular-nums"
           style={{ color }}
         >
-          {currentMagnitude.toFixed(4)}
+          {live?.pga != null ? live.pga.toFixed(2) : "-"}
         </span>
-        <span className="text-sm text-gray-500">m/s²</span>
+        <span className="text-sm text-gray-500">gal</span>
         <span className="h-2 w-2 rounded-full" style={{ background: color }} />
         <span className="font-mono text-xs font-bold" style={{ color }}>
-          {status}
+          {peis ? `PEIS ${peis.roman} · ${peis.name}` : "-"}
         </span>
         {silent && (
           <span className="text-xs text-gray-500">No new data from the sensor</span>
@@ -417,7 +444,7 @@ export function Seismograph({
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label={`Live seismograph, last ${windowMinutes} minutes, status ${status}`}
+          aria-label={`Live seismograph, last ${windowMinutes} minutes, ${peis ? `PEIS ${peis.roman}` : "no intensity yet"}`}
           className="absolute inset-0 block h-full w-full"
         />
         {message && (

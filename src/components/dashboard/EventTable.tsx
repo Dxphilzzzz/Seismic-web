@@ -12,7 +12,7 @@ import {
   Search,
   Table2,
 } from "lucide-react";
-import type { IntensityStatus, SeismicHistoryEntry } from "@/types";
+import type { IntensityStatus, SeismicEvent } from "@/types";
 import {
   cn,
   exportCSV,
@@ -22,44 +22,52 @@ import {
 } from "@/utils";
 
 interface EventTableProps {
-  history: SeismicHistoryEntry[];
+  /** Events detected by the node (/events), newest first. */
+  events: SeismicEvent[];
   isDarkMode?: boolean;
 }
 
-type SortKey = "timestamp" | "magnitude" | "status" | "x" | "y" | "z";
+type SortKey = "start" | "peis" | "pga" | "durationS" | "magnitude" | "x" | "y" | "z";
 type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 10;
 
-export function EventTable({ history, isDarkMode = false }: EventTableProps) {
+const sortValue = (e: SeismicEvent, key: SortKey) =>
+  key === "peis" ? e.peis.level : e[key];
+
+/*
+ * Same columns as the node's event log: Started, Intensity (PEIS from PGA),
+ * PGA, Duration, Total acceleration (the apps' magnitude), X, Y, Z. The 500 Hz
+ * waveform files stay on the node (its offline dashboard has the download).
+ */
+export function EventTable({ events, isDarkMode = false }: EventTableProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | IntensityStatus>("ALL");
-  const [sortKey, setSortKey] = useState<SortKey>("timestamp");
+  const [sortKey, setSortKey] = useState<SortKey>("start");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [page, setPage] = useState(0);
 
   const filtered = useMemo(() => {
     const searchText = search.trim().toLowerCase();
-    return history
-      .filter((row) => filter === "ALL" || row.status === filter)
+    return events
+      .filter((row) => filter === "ALL" || row.peis.tone === filter)
       .filter((row) => {
         if (!searchText) return true;
         return (
-          row.status.toLowerCase().includes(searchText) ||
-          row.magnitude.toString().includes(searchText) ||
-          formatTimestamp(row.timestamp).toLowerCase().includes(searchText)
+          `peis ${row.peis.roman}`.toLowerCase().includes(searchText) ||
+          row.peis.name.toLowerCase().includes(searchText) ||
+          row.magnitude.toFixed(4).includes(searchText) ||
+          formatTimestamp(row.start).toLowerCase().includes(searchText)
         );
       })
       .sort((a, b) => {
-        let av: number | string = a[sortKey];
-        let bv: number | string = b[sortKey];
-        if (typeof av === "string") av = av.toLowerCase();
-        if (typeof bv === "string") bv = bv.toLowerCase();
+        const av = sortValue(a, sortKey);
+        const bv = sortValue(b, sortKey);
         if (av < bv) return sortDir === "asc" ? -1 : 1;
         if (av > bv) return sortDir === "asc" ? 1 : -1;
         return 0;
       });
-  }, [filter, history, search, sortDir, sortKey]);
+  }, [filter, events, search, sortDir, sortKey]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageData = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -106,7 +114,7 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
                 isDarkMode ? "text-gray-500" : "text-slate-500",
               )}
             >
-              {filtered.length} of {history.length} records
+              {filtered.length} of {events.length} events
             </p>
           </div>
         </div>
@@ -137,6 +145,7 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
           </div>
 
           <select
+            aria-label="Filter by intensity"
             value={filter}
             onChange={(event) => {
               setFilter(event.target.value as typeof filter);
@@ -149,10 +158,10 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
                 : "border-slate-200 bg-slate-50 text-slate-800 focus:border-accent-blue/50",
             )}
           >
-            <option value="ALL">All Status</option>
-            <option value="WEAK">WEAK</option>
-            <option value="MODERATE">MODERATE</option>
-            <option value="STRONG">STRONG</option>
+            <option value="ALL">All Events</option>
+            <option value="WEAK">PEIS I–III</option>
+            <option value="MODERATE">PEIS IV–V</option>
+            <option value="STRONG">PEIS VI+</option>
           </select>
 
           <button
@@ -180,19 +189,22 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
           isDarkMode ? "border-white/5" : "border-slate-200",
         )}
       >
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead>
             <tr className={isDarkMode ? "bg-slate-900/50" : "bg-slate-50/80"}>
               {[
-                ["timestamp", "TIMESTAMP"],
-                ["magnitude", "MAGNITUDE"],
-                ["status", "STATUS"],
-                ["x", "X (M/S2)"],
-                ["y", "Y (M/S2)"],
-                ["z", "Z (M/S2)"],
-              ].map(([key, label]) => (
+                ["start", "STARTED", ""],
+                ["peis", "INTENSITY", "PHIVOLCS Earthquake Intensity Scale, estimated from PGA"],
+                ["pga", "PGA (GAL)", "Peak ground acceleration, 0.1–25 Hz, gravity removed"],
+                ["durationS", "DURATION", ""],
+                ["magnitude", "TOTAL (M/S²)", "Peak total acceleration incl. gravity (the apps' magnitude)"],
+                ["x", "X (M/S²)", ""],
+                ["y", "Y (M/S²)", ""],
+                ["z", "Z (M/S²)", ""],
+              ].map(([key, label, title]) => (
                 <th
                   key={key}
+                  title={title || undefined}
                   onClick={() => handleSort(key as SortKey)}
                   className={cn(
                     "cursor-pointer select-none px-4 py-3 text-left text-xs font-medium uppercase tracking-wider transition-colors",
@@ -226,7 +238,7 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
             {pageData.length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={8}
                   className={cn(
                     "px-4 py-12 text-center",
                     isDarkMode ? "text-gray-600" : "text-slate-500",
@@ -254,7 +266,18 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
                       isDarkMode ? "text-gray-400" : "text-slate-500",
                     )}
                   >
-                    {formatTimestamp(row.timestamp)}
+                    {formatTimestamp(row.start)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      title={row.peis.name}
+                      className={cn(
+                        "inline-flex whitespace-nowrap rounded border px-2 py-0.5 font-mono text-xs font-bold",
+                        getStatusBg(row.peis.tone),
+                      )}
+                    >
+                      PEIS {row.peis.roman}
+                    </span>
                   </td>
                   <td
                     className={cn(
@@ -262,17 +285,23 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
                       isDarkMode ? "text-white" : "text-slate-900",
                     )}
                   >
-                    {row.magnitude.toFixed(4)}
+                    {row.pga.toFixed(2)}
                   </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={cn(
-                        "inline-flex rounded border px-2 py-0.5 font-mono text-xs font-bold",
-                        getStatusBg(row.status),
-                      )}
-                    >
-                      {row.status}
-                    </span>
+                  <td
+                    className={cn(
+                      "whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums",
+                      isDarkMode ? "text-gray-300" : "text-slate-600",
+                    )}
+                  >
+                    {row.durationS.toFixed(1)} s
+                  </td>
+                  <td
+                    className={cn(
+                      "px-4 py-3 font-mono text-xs tabular-nums",
+                      isDarkMode ? "text-gray-300" : "text-slate-600",
+                    )}
+                  >
+                    {row.magnitude.toFixed(4)}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs tabular-nums text-blue-400">
                     {row.x.toFixed(4)}
@@ -293,7 +322,7 @@ export function EventTable({ history, isDarkMode = false }: EventTableProps) {
       {filtered.length > PAGE_SIZE && (
         <div className="mt-4 flex items-center justify-between gap-3">
           <span className="text-xs text-gray-500">
-            Page {page + 1} of {totalPages} - {filtered.length} records
+            Page {page + 1} of {totalPages} - {filtered.length} events
           </span>
           <div className="flex gap-2">
             <button

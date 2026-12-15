@@ -22,6 +22,8 @@ import {
 } from "recharts";
 import { useSeismicData } from "@/hooks/useSeismicData";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
+import { useEvents } from "@/hooks/useEvents";
+import { QuakeAlert } from "@/components/dashboard/QuakeAlert";
 import { Header } from "@/components/dashboard/Header";
 import { KPICards } from "@/components/dashboard/KPICards";
 import { Seismograph } from "@/components/charts/Seismograph";
@@ -36,7 +38,7 @@ import { AdminToasts } from "@/components/dashboard/AdminToasts";
 import { AnnouncementBanner } from "@/components/dashboard/AnnouncementBanner";
 import { AdminAnnouncements } from "@/components/dashboard/AdminAnnouncements";
 import type { AdminToast, AlertEvent, SensorWithState } from "@/types";
-import { cn } from "@/utils";
+import { cn, exportCSV } from "@/utils";
 
 interface DashboardProps {
   role?: "public" | "admin";
@@ -78,6 +80,7 @@ export default function Dashboard({
     error,
     lastUpdate,
   } = useSeismicData();
+  const { events } = useEvents();
   const {
     announcements,
     activities,
@@ -127,8 +130,9 @@ export default function Dashboard({
     };
     const totals = new Map(buckets.map((bucket) => [bucket.getTime(), 0]));
 
-    history.forEach((entry) => {
-      const key = getBucketKey(entry.timestamp);
+    // Count the node's detected EVENTS by when they began, not the 2-s readings.
+    events.forEach((event) => {
+      const key = getBucketKey(event.start);
       if (totals.has(key)) totals.set(key, (totals.get(key) ?? 0) + 1);
     });
 
@@ -141,7 +145,7 @@ export default function Dashboard({
             : bucket.toLocaleDateString([], { month: "short" }),
       count: totals.get(bucket.getTime()) ?? 0,
     }));
-  }, [history, trendPeriod]);
+  }, [events, trendPeriod]);
 
   const navItems = [
     { label: "Announcements", icon: Megaphone, view: "announcements" as const },
@@ -156,29 +160,10 @@ export default function Dashboard({
     ? "border border-white/10 bg-slate-900/80 text-slate-100 shadow-sm shadow-black/20"
     : "border border-slate-200 bg-[#f8fafc] text-slate-800 shadow-sm";
 
+  // Readings download (admin header): same columns as the node's export.
   const downloadHistory = () => {
     if (typeof window === "undefined") return;
-    const csv = [
-      ["Timestamp", "Magnitude", "Status", "X", "Y", "Z"],
-      ...history.map((entry) => [
-        new Date(entry.timestamp).toISOString(),
-        entry.magnitude.toFixed(4),
-        entry.status,
-        entry.x.toFixed(4),
-        entry.y.toFixed(4),
-        entry.z.toFixed(4),
-      ]),
-    ]
-      .map((row) => row.join(","))
-      .join("\n");
-
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `seismic-events-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    exportCSV(history, { isoTime: true });
   };
 
   if (isLoading) return <LoadingScreen />;
@@ -271,6 +256,8 @@ export default function Dashboard({
         <div className="flex-1">
           {error && <ErrorBanner error={error} />}
 
+          <QuakeAlert history={history} />
+
           <Header
             isConnected={isConnected}
             lastUpdate={lastUpdate}
@@ -357,6 +344,7 @@ export default function Dashboard({
               role={role}
               liveData={liveData}
               history={history}
+              events={events}
               isConnected={isConnected}
               isLoading={isLoading}
               isDarkMode={isDarkMode}
@@ -456,6 +444,7 @@ export default function Dashboard({
                       />
                       <Bar
                         dataKey="count"
+                        name="Events"
                         radius={[6, 6, 0, 0]}
                         fill="#4f9cf7"
                       />
@@ -472,7 +461,12 @@ export default function Dashboard({
                 </p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
                   <div>
-                    <p className="text-sm text-slate-500">Live output</p>
+                    <p
+                      className="text-sm text-slate-500"
+                      title="Total acceleration including gravity (about 9.78 at rest), the value the mobile app uses. Not the Richter magnitude."
+                    >
+                      Total acceleration (m/s², incl. gravity)
+                    </p>
                     <p className="mt-1 font-mono text-2xl font-bold">
                       {liveData ? liveData.magnitude.toFixed(3) : "-"}
                     </p>
@@ -501,7 +495,7 @@ export default function Dashboard({
 
             <Seismograph
               history={history}
-              currentMagnitude={liveData?.magnitude ?? 0}
+              live={liveData}
               isDarkMode={isDarkMode}
             />
 
@@ -510,9 +504,13 @@ export default function Dashboard({
               <MagnitudeHistory history={history} isDarkMode={isDarkMode} />
             </div>
 
-            <AnalyticsPanel history={history} isDarkMode={isDarkMode} />
+            <AnalyticsPanel
+              history={history}
+              events={events}
+              isDarkMode={isDarkMode}
+            />
 
-            <EventTable history={history} isDarkMode={isDarkMode} />
+            <EventTable events={events} isDarkMode={isDarkMode} />
 
             {role === "admin" && onDismissToast && (
               <AdminToasts toasts={toasts} onDismiss={onDismissToast} />

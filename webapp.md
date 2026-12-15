@@ -11,6 +11,7 @@ A **real-time earthquake / seismic monitoring dashboard** for a capstone researc
 
 - **Hardware side (not in this repo):** ESP32 microcontrollers with MPU6050 accelerometers, solar-powered. They write readings and heartbeat/status data into **Firebase Realtime Database (RTDB)**.
 - **Data source update (2026-12-14):** the ESP32 is being replaced by an Orange Pi One + ADXL355 node (`SIM/` folder). It writes the **same** `/readings` records (one every 2 s, key = epoch ms) and a `/sensors/banaybanay-01` heartbeat, so this app needs no change. See `FIREBASE_CONTRACT.md` (copy in every repo).
+- **Matched to the node's dashboard (2026-12-16):** intensity first, like the node's offline dashboard. Readings may carry `pga` (gal, band-limited, gravity removed) and the node writes its detected events to `/events`; the app shows **PEIS intensity** (Current/Peak Intensity, PGA, Intensity History), the node's **detected events** (event log, trend, Total/Last Event, daily/hourly counts), the **earthquake alarm** (modal + `/audio/alarm.mp3` at PEIS IV, silent notice at III) and the gravity-included value only as "Total acceleration". Both need the node's `firebase.send_pga_events: true`, which is turned on only after the rules with `pga` + `/events` are published; until then the intensity panels show "Waiting for PGA from the node" and the event log is empty.
 - **This repo (web side):** A Next.js client-side app that **subscribes to Firebase RTDB in real time** and visualizes the data.
 - **Two audiences:**
   - **Public** (`/`): read-only dashboard with live readings, charts, analytics, event log and public announcements.
@@ -69,23 +70,25 @@ Seismic-web/
     │   ├── charts/
     │   │   ├── Seismograph.tsx       # Live 3-trace seismograph (canvas, port of the node's TraceChart)
     │   │   ├── XYZChart.tsx          # X / Y / Z accelerometer axes line chart
-    │   │   └── MagnitudeHistory.tsx  # Last 100 magnitudes with threshold lines + peak
+    │   │   └── MagnitudeHistory.tsx  # "Intensity History": PEIS (MMI from PGA) of the last 100 readings
     │   └── dashboard/
     │       ├── Dashboard.tsx         # MAIN container: layout, state, data hooks, composes everything
     │       ├── Header.tsx            # Title, LIVE/OFFLINE pill, theme toggle, login/admin controls, clock
-    │       ├── KPICards.tsx          # Metric cards (4 public, 6 admin)
+    │       ├── KPICards.tsx          # Metric cards: intensity, PGA, peak intensity, health (+ events, last event on admin)
+    │       ├── QuakeAlert.tsx        # Earthquake alarm modal + sound (PEIS IV) and silent notice (III)
     │       ├── SensorStatusPanel.tsx # (admin) per-sensor online/unreachable, battery, solar, firmware
     │       ├── NotificationCenter.tsx# (admin) bell dropdown listing alert events
     │       ├── AdminToasts.tsx       # (admin) bottom-left toasts for sensor offline/recovered
     │       ├── AdminAnnouncements.tsx# (admin) modal: create/edit/delete announcements, view activity log
     │       ├── AnnouncementBanner.tsx# (public) shows the newest active announcement
-    │       ├── AnalyticsPanel.tsx    # Computed stats (avg/peak/lowest/counts/most frequent)
-    │       ├── EventTable.tsx        # Searchable/filterable/sortable/paginated log + CSV/Excel export
+    │       ├── AnalyticsPanel.tsx    # Avg/peak/lowest PGA + event counts + most frequent PEIS
+    │       ├── EventTable.tsx        # The node's detected events: search/filter/sort/paginate + CSV/Excel
     │       ├── AlertPanel.tsx        # Threshold alert card. NOT CURRENTLY RENDERED ANYWHERE
     │       ├── ErrorBanner.tsx       # Firebase error message + Retry (page reload)
     │       └── LoadingScreen.tsx     # Full-screen animated loader
     ├── hooks/
     │   ├── useSeismicData.ts   # Subscribes to /readings and .info/connected, gives history/live/chart data
+    │   ├── useEvents.ts        # Subscribes to /events (the node's detected events); empty while the rules refuse it
     │   ├── useSensors.ts       # Subscribes to /sensors, computes online/unreachable every 1s
     │   ├── useAdminAlerts.ts   # Detects sensor state transitions, writes /alerts, makes toasts, reads /alerts
     │   ├── useAnnouncements.ts # Reads /announcements + /activityLogs, CRUD functions
@@ -96,7 +99,8 @@ Seismic-web/
     ├── types/
     │   └── index.ts            # All shared TypeScript interfaces
     └── utils/
-        └── index.ts            # Thresholds, classification, formatting, analytics, CSV/Excel export, cn()
+        ├── index.ts            # Thresholds, classification, formatting, analytics, CSV/Excel export, cn()
+        └── intensity.ts        # PEIS from PGA (Worden 2012 + PHIVOLCS), alarm levels; port of the node's intensity.js
 ```
 
 ---
@@ -118,11 +122,18 @@ All pages are client components (`"use client"`). Because of `output: "export"`,
 Paths can be overridden with env vars (defaults shown). All timestamps may be in **seconds or milliseconds**. `normalizeTimestamp()` converts values `< 10_000_000_000` (seconds) to ms, and missing values become `Date.now()`.
 
 ```
-/readings/{pushId}                 # written by ESP32 devices
-    magnitude: number              # acceleration magnitude (unit shown as m/s2)
+/readings/{ts}                     # written by the node (before: ESP32 devices)
+    magnitude: number              # TOTAL acceleration incl. gravity, m/s2 (≈ 9.78 at rest)
     status?:  "WEAK" | "MODERATE" | "STRONG"   # optional; computed from magnitude if absent
-    x: number, y: number, z: number            # MPU6050 axes
+    x: number, y: number, z: number            # ADXL355 axes, m/s2
     timestamp: number              # sec or ms
+    pga?:     number               # gal, 0.1–25 Hz, gravity removed: highest of the 2-s window (2026-12-16)
+
+/events/{start}                    # written by the node: one per detected event (2026-12-16)
+    start, end: number             # epoch ms
+    timestamp: number              # the strongest second
+    pga: number                    # gal (band-limited peak) -> PEIS
+    magnitude, status, x, y, z     # that second on the apps' scale (incl. gravity)
 
 /sensors/{sensorId}                # written by ESP32 devices (heartbeat)
     name: string
@@ -171,6 +182,7 @@ Env vars (`.env.local`, all `NEXT_PUBLIC_*` so they are bundled into the client)
 - `classifyMagnitude(m)`: returns `"WEAK"` if below 10.5, `"MODERATE"` if below 12, otherwise `"STRONG"`.
 - Colors: WEAK is green `#22C55E`/`#10B981`, MODERATE is yellow `#F59E0B`, STRONG is red `#EF4444` (`getMagnitudeColor`, `getStatusColor`, `getStatusBg`).
 - `getAlertLevel(m)` maps to `NORMAL | MODERATE | HIGH` with a message, description and color (used only by the unused `AlertPanel`).
+- **Intensity (`src/utils/intensity.ts`, 2026-12-16), the primary reading:** `peis(pga)` = PEIS I–X from the band-limited PGA (gal): Worden et al. (2012) PGA → MMI, then PEIS ≈ MMI. Thresholds (gal): II 0.8, III 2.9, IV 12.9, V 44.5, VI 83, VII 155, VIII 288, IX 1000. Colour group (`tone`): I–III green, IV–V yellow, VI+ red (`TONE_COLOR`). `ALERT_LEVEL` = 4 (alarm), `NOTICE_LEVEL` = 3 (notice). Same code as the node's `web/ui/assets/js/utils/intensity.js`: keep them in step. WEAK/MODERATE/STRONG (10.5 / 12) is still the app status in the export and the event table filter is by PEIS colour group.
 
 ---
 
@@ -231,7 +243,7 @@ admin/page.tsx
 
 ### 7.4 How `useSeismicData` transforms readings
 
-1. Snapshot `{pushId: reading}` is mapped with `normalizeReading()`: numbers coerced, timestamp normalized, missing `status` computed with `classifyMagnitude`.
+1. Snapshot `{pushId: reading}` is mapped with `normalizeReading()`: numbers coerced, timestamp normalized, missing `status` computed with `classifyMagnitude`, `pga` (null when absent) and `peis = peis(pga)`.
 2. Sorted **newest first** and stored as `history` (up to 500).
 3. `liveData = history[0]` (latest reading).
 4. `lastUpdate = new Date(history[0].timestamp)`.
@@ -274,11 +286,12 @@ admin/page.tsx
 Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, projectId, databaseURL and appId all exist does it `initializeApp` (singleton via `getApps()`), `getDatabase`, `getAuth`. Exports `app`, `db`, `auth`, which **may be `null`**. Every hook checks `if (!db)` first.
 
 ### `src/types/index.ts`
-- `SeismicReading` {magnitude, status, x, y, z, timestamp}; `SeismicHistoryEntry` adds `id`.
+- `SeismicReading` {magnitude, status, x, y, z, timestamp, pga?}; `SeismicHistoryEntry` adds `id`, `pga: number | null`, `peis: PeisInfo | null`.
+- `SeismicEventRecord` (the /events record); `SeismicEvent` adds `id`, `durationS`, `peis`.
 - `IntensityStatus` = `"WEAK" | "MODERATE" | "STRONG"`.
 - `AlertLevel` {level NORMAL|MODERATE|HIGH, message, description, color}.
-- `AnalyticsData` {averageMagnitude, peakMagnitude, lowestMagnitude, dailyEventCount, eventsPerHour, mostFrequentIntensity}.
-- `ChartDataPoint` {time, magnitude, x, y, z, timestamp, status?}.
+- `AnalyticsData` {averagePga, peakPga, lowestPga (gal or null), dailyEventCount, eventsPerHour (detected events), mostFrequentIntensity (PeisInfo or null)}.
+- `ChartDataPoint` {time, magnitude, x, y, z, timestamp, status?, pga}.
 - `SensorNode` {id, name, lastSeen, online, batteryVoltage, solarVoltage, firmware}; `SensorWithState` adds {computedOnline, unreachable, ageMs}.
 - `AlertEvent` {id, sensorId, sensorName?, type offline|recovered, timestamp}.
 - `AdminToast` {id, sensorId, message, type, timestamp}.
@@ -290,12 +303,13 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - `normalizeTimestamp`, `classifyMagnitude`, thresholds (see §6).
 - `formatTimestamp` returns `"MMM dd, yyyy HH:mm:ss"`, `formatTime` returns `"HH:mm:ss"`, `formatRelativeTime(ts, now)` returns `"12s ago"`, `"5m ago"`, `"3h ago"` or `"2d ago"`.
 - `getStatusColor`, `getStatusBg` (Tailwind class strings), `getMagnitudeColor` (hex), `getAlertLevel`.
-- `computeAnalytics(history)`: average, peak and lowest magnitude; count in the last 24h; count in the last 1h; most frequent status.
-- `exportCSV(rows)`: builds CSV and downloads `seismic-events-yyyyMMdd-HHmmss.csv`.
-- `exportExcel(rows)`: `await import("xlsx")` and downloads `.xlsx` with sheet "Seismic Events".
+- `computeAnalytics(history, events)`: average, peak and lowest **PGA** of the readings; **events** in the last 24h / 1h; most frequent PEIS among events (as the node's `SeismicModel.analytics`).
+- `exportCSV(rows, {isoTime})`: readings or events (events by start time), columns as the node's export: Timestamp, PEIS, PGA (gal), Total accel. (m/s2), App status, X, Y, Z; downloads `seismic-events-yyyyMMdd-HHmmss.csv`.
+- `exportExcel(rows)`: same columns, `await import("xlsx")`, `.xlsx` with sheet "Seismic Events".
 
 ### Hooks
 - **`useSeismicData()`**: see §7.4. Constants `MAX_CHART_POINTS = 100`, `MAX_HISTORY_DISPLAY = 500`.
+- **`useEvents()`**: `/events` (`NEXT_PUBLIC_FIREBASE_EVENTS_PATH`, default `/events`), `orderByKey().limitToLast(500)`, newest first. Returns `{ events, available }`; a refused read (rules not published yet) gives an empty list, no error banner.
 - **`useSensors()`**: see §7.5. Returns `{ sensors, now, error }`. Sensors sorted by name.
 - **`useAdminAlerts(sensors, user)`**: see §7.5. Returns `{ alerts, toasts, dismissToast }`. Does nothing if there is no user or no db.
 - **`useAnnouncements()`**: returns `{ announcements (newest first, ≤20), activities (newest first, ≤50), createAnnouncement, updateAnnouncement, removeAnnouncement }`. Write functions throw if `db` is null and use `Promise.all` for announcement + log writes.
@@ -309,24 +323,25 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **`app/admin/login/page.tsx`**: split layout with marketing panel (static fake stats: "128", "4.82", "99.2%") and a form. It shows the test credentials hint, calls `signIn`, and on success goes to `router.replace("/admin")`. Includes a back link to `/`.
 
 ### Dashboard components
-- **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `selectedAddress`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting `history` entries) and has its own `downloadHistory()` CSV (ISO timestamps) used by the Header's Download button. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
+- **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `selectedAddress`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting the node's detected **events** by start) and `downloadHistory()` = `exportCSV(history, {isoTime: true})` for the Header's Download button. Mounts `<QuakeAlert history>` on both pages. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
 - **`Header.tsx`**: eyebrow + title (differs public vs admin), LIVE/OFFLINE pill from `isConnected`, theme toggle, "Admin Login" link (public) or ADMIN badge + Download + NotificationCenter + email/logout (admin). Bottom strip shows Data source (admin), Local time (`useClock`) and Latest reading.
-- **`KPICards.tsx`**: cards magnitude, intensity (badge; pulses when STRONG), peak (max of history), total events, last event, system health. Public shows only magnitude/intensity/peak/health.
+- **`KPICards.tsx`**: as the node's dashboard: Current Intensity (PEIS + name; pulses at VI+), Ground Acceleration (PGA, gal), Peak Intensity (the loaded reading with the highest PGA, "PGA x gal at HH:MM:SS · since"), Total Events and Last Event (detected events; admin only), System Health. Public shows intensity/PGA/peak/health.
+- **`QuakeAlert.tsx`** (2026-12-16, port of the node's `QuakeAlertView`): centred modal "EARTHQUAKE ALERT" (PEIS level, name, peak PGA, DROP, COVER and HOLD ON, "I'm safe · close"), looping `public/audio/alarm.mp3` and vibration when the **2 newest readings (consecutive 2-s windows, ≤ 4.5 s apart) both reach PEIS IV**; the node needs 2 of 3 seconds, Firebase has one reading per 2 s. PEIS III the same way shows a silent green notice bar (20 s). Only NEW readings ≤ 30 s old (browser clock) are checked, never the initial history or a backlog. Escalates for a higher level, closes 60 s after the last qualifying reading, reopens after "I'm safe" only for a higher level or after 2 min. Sound unlocks at the first touch/click/scroll/key (browser autoplay rule). No sound toggle (the node's is an admin-only node setting not in Firebase).
 - **`SensorStatusPanel.tsx`**: grid of sensor cards with ONLINE/UNREACHABLE, "Last seen X ago", battery V, solar V, firmware. Empty state: "No registered sensor nodes found in /sensors."
 - **`NotificationCenter.tsx`**: bell button with red count of unreachable sensors and a dropdown list of `alerts`.
 - **`AdminToasts.tsx`**: fixed bottom-left stack of offline (red) / recovered (green) toasts with a dismiss X. They do not auto-dismiss.
 - **`AdminAnnouncements.tsx`**: modal dialog with two views. **announcements**: form (title ≤80, message ≤280, tone select) for publish or edit, plus a list with Edit/Delete. **activities**: list of activity log entries. Shows an error string if a Firebase write fails.
 - **`AnnouncementBanner.tsx`**: first `active` announcement, icon/color by tone (warning = amber, maintenance = sky, info = indigo).
-- **`AnalyticsPanel.tsx`**: six metric tiles from `computeAnalytics(history)`.
-- **`EventTable.tsx`**: text search (status/magnitude/timestamp), status filter, sort on any column (default timestamp desc), 10 rows per page, CSV/Excel export of the **filtered** set.
+- **`AnalyticsPanel.tsx`**: six tiles from `computeAnalytics(history, events)`: Average/Peak/Lowest PGA (gal), Daily Event Count, Events Per Hour, Most Frequent Intensity (PEIS).
+- **`EventTable.tsx`**: the node's **detected events** (`useEvents`), columns Started, Intensity (PEIS), PGA (gal), Duration, Total (m/s²), X, Y, Z. Search (PEIS, name, total, time), filter by PEIS group (I–III / IV–V / VI+), sort on any column (default start desc), 10 rows per page, CSV/Excel export of the **filtered** set. The 500 Hz waveform files stay on the node.
 - **`AlertPanel.tsx`**: "Alert Center" card using `getAlertLevel` on live magnitude with a threshold legend. **Not imported anywhere** and can be re-added to Dashboard.
 - **`ErrorBanner.tsx`**: "Firebase Connection Error" + message + Retry (reloads page).
 - **`LoadingScreen.tsx`**: animated "Connecting to Firebase" screen (always dark navy).
 
 ### Chart components
-- **`Seismograph.tsx`**: since 2026-12-14 the same display as the node's offline dashboard (`SIM/web/ui/assets/js/charts/TraceChart.js` + `views/SeismographView.js`), drawn on a `<canvas>`: stacked traces BNBY.HNZ / HNN / HNE (Z, Y, X), each centred and auto-scaled with its ±gal scale, dashed time lines, a min/max envelope per pixel. Controls: time window 1/2/5/10 min (default 5), Show All 3 / Z only / Combined (|a|, drawn up from a baseline), Freeze. Traces turn yellow/red while the current status is MODERATE/STRONG. Input is `history` (the last 500 readings ≈ 16 min), gravity removed by subtracting each axis' mean over the window; the right edge is the newest reading, not `Date.now()`. A gap > 7 s breaks the line; "No new data from the sensor" after 15 s.
+- **`Seismograph.tsx`**: since 2026-12-14 the same display as the node's offline dashboard (`SIM/web/ui/assets/js/charts/TraceChart.js` + `views/SeismographView.js`), drawn on a `<canvas>`: Show **Combined (default)** = |a| of X/Y/Z drawn as a solid band from −peak to +peak per pixel column, centred like the axis traces / All 3 (X, Y, Z): stacked traces labelled simply Z (Vertical), Y, X (Horizontal) / Z only (network codes removed 2026-12-16, as on the node); each centred and auto-scaled with its ±gal scale, dashed time lines, a min/max envelope per pixel. Controls: time window 1/2/5/10 min (default 5), Freeze. Readout = the newest PGA (gal) + PEIS; legend PEIS I–III / IV–V / VI+, traces turn yellow/red at PEIS IV–V / VI+. Input is `history` (the last 500 readings ≈ 16 min), gravity removed by subtracting each axis' mean over the window; the right edge is the newest reading, not `Date.now()`. A gap > 7 s breaks the line; "No new data from the sensor" after 15 s.
 - **`XYZChart.tsx`**: LineChart of x (blue), y (green), z (amber) from `chartData`.
-- **`MagnitudeHistory.tsx`**: ComposedChart of the last 100 magnitudes (computed from `history`) with reference lines at 10.5 / 12 and a "Peak" badge.
+- **`MagnitudeHistory.tsx`**: "Intensity History": ComposedChart of the estimated intensity (MMI from `pga`, Y axis in Roman numerals I–VI+) of the last 100 readings (≈ 200 s), dashed lines at III (notice), IV (alarm) and VI, badge "Peak: PEIS x · y gal". "Waiting for PGA from the node..." while no reading has `pga`.
 
 ---
 
@@ -355,8 +370,8 @@ Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic
 4. **`<html class="dark">` is always set** in `layout.tsx`, so any Tailwind `dark:` classes (e.g. the trend period toggle) always apply, while the rest of the UI themes via the `isDarkMode` prop (default light). Theming is inconsistent.
 5. **Theme state is not persisted.** It resets to light on reload, and the sidebar and Header each toggle the same Dashboard state.
 6. `AlertPanel.tsx` is unused. The `@radix-ui/*` and `class-variance-authority` packages are unused.
-7. Two CSV exporters exist: `utils.exportCSV` (EventTable, formatted timestamps) and `Dashboard.downloadHistory` (Header, ISO timestamps).
-8. "Peak Magnitude" KPI is labeled "Today's highest" but is actually the max over the loaded history (≤500 readings). Analytics are also limited to those 500 readings.
+7. One exporter, `utils.exportCSV` (EventTable: events, formatted timestamps; Header Download: readings, ISO timestamps).
+8. "Peak Intensity" and the PGA analytics are over the loaded history only (≤ 500 readings ≈ 16 min), as the subtitle says ("since HH:MM:SS").
 9. `sensor.online` from the DB is ignored. Status is purely `lastSeen` within 60s, so device clocks must be synced (NTP) or sensors will appear offline.
 10. Announcements have an `active` flag but no UI to deactivate. The only options are delete or edit.
 11. The login page side panel shows hard-coded demo stats, not live data.

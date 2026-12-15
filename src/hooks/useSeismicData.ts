@@ -16,6 +16,7 @@ import type {
   ChartDataPoint,
 } from "@/types";
 import { classifyMagnitude, formatTime, normalizeTimestamp } from "@/utils";
+import { peis } from "@/utils/intensity";
 
 const MAX_CHART_POINTS = 100;
 const MAX_HISTORY_DISPLAY = 500;
@@ -25,6 +26,10 @@ function normalizeReading(
   value: Partial<SeismicReading>,
 ): SeismicHistoryEntry {
   const magnitude = Number(value.magnitude ?? 0);
+  const pga =
+    value.pga == null || !Number.isFinite(Number(value.pga))
+      ? null
+      : Number(value.pga);
 
   return {
     id,
@@ -34,6 +39,8 @@ function normalizeReading(
     y: Number(value.y ?? 0),
     z: Number(value.z ?? 0),
     status: value.status ?? classifyMagnitude(magnitude),
+    pga,
+    peis: peis(pga),
   };
 }
 
@@ -114,6 +121,7 @@ export function useSeismicData() {
           z: reading.z,
           timestamp: reading.timestamp,
           status: reading.status,
+          pga: reading.pga,
         })),
     [history],
   );

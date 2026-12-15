@@ -1,5 +1,13 @@
 "use client";
 
+/*
+ * "Intensity History", as on the node's dashboard (MagnitudeHistoryView): the
+ * estimated intensity (MMI from PGA, Worden et al. 2012, ≈ PEIS up to VII) of
+ * the last 100 readings (≈ 200 s at one reading per 2 s), dashed lines at the
+ * notice level (III) and the alarm level (IV), and VI. File name kept from
+ * the earlier magnitude chart.
+ */
+
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { TrendingUp } from "lucide-react";
@@ -15,7 +23,16 @@ import {
   YAxis,
 } from "recharts";
 import type { SeismicHistoryEntry } from "@/types";
-import { cn, formatTime, getMagnitudeColor } from "@/utils";
+import { cn, formatTime } from "@/utils";
+import {
+  ALERT_LEVEL,
+  NOTICE_LEVEL,
+  ROMAN,
+  TONE_COLOR,
+  mmiFromPga,
+} from "@/utils/intensity";
+
+const roman = (v: number) => ROMAN[Math.round(v) - 1] ?? "";
 
 interface MagnitudeHistoryProps {
   history: SeismicHistoryEntry[];
@@ -33,15 +50,19 @@ export function MagnitudeHistory({
         .slice(-100)
         .map((reading) => ({
           time: formatTime(reading.timestamp),
-          magnitude: reading.magnitude,
+          mmi: reading.pga == null ? 1 : mmiFromPga(reading.pga),
+          pga: reading.pga,
+          peis: reading.peis,
         })),
     [history],
   );
 
-  const peak = chartData.length
-    ? Math.max(...chartData.map((d) => d.magnitude))
-    : 0;
-  const color = peak ? getMagnitudeColor(peak) : "#F59E0B";
+  let peak: (typeof chartData)[number] | null = null;
+  for (const d of chartData)
+    if (d.pga != null && (!peak || d.pga > (peak.pga ?? -1))) peak = d;
+  const hasPga = peak !== null;
+  const color = TONE_COLOR[peak?.peis?.tone ?? "WEAK"];
+  const top = Math.max(6, Math.ceil(Math.max(...chartData.map((d) => d.mmi), 1)));
 
   return (
     <motion.section
@@ -67,7 +88,7 @@ export function MagnitudeHistory({
                 isDarkMode ? "text-white" : "text-slate-900",
               )}
             >
-              Magnitude History
+              Intensity History
             </h2>
             <p
               className={cn(
@@ -75,26 +96,31 @@ export function MagnitudeHistory({
                 isDarkMode ? "text-gray-500" : "text-slate-500",
               )}
             >
-              Historical magnitude over time - last 100 entries
+              Estimated intensity (PEIS) from PGA - last 100 readings; dashed
+              lines = notice (III) and alarm (IV)
             </p>
           </div>
         </div>
-        {peak > 0 && (
+        {peak?.peis && peak.pga != null && (
           <div className="rounded-lg border border-accent-yellow/20 bg-accent-yellow/10 px-3 py-1.5 font-mono text-xs text-accent-yellow">
-            Peak: {peak.toFixed(3)}
+            Peak: PEIS {peak.peis.roman} · {peak.pga.toFixed(1)} gal
           </div>
         )}
       </div>
 
       <div className="h-64">
-        {chartData.length === 0 ? (
+        {!hasPga ? (
           <div
             className={cn(
               "flex h-full items-center justify-center",
               isDarkMode ? "text-gray-600" : "text-slate-500",
             )}
           >
-            <p className="text-sm">No history available yet...</p>
+            <p className="text-sm">
+              {chartData.length === 0
+                ? "No history available yet..."
+                : "Waiting for PGA from the node..."}
+            </p>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
@@ -131,8 +157,10 @@ export function MagnitudeHistory({
                 }}
                 tickLine={false}
                 axisLine={false}
-                width={50}
-                tickFormatter={(value) => Number(value).toFixed(1)}
+                width={36}
+                domain={[1, top]}
+                ticks={Array.from({ length: top }, (_, i) => i + 1)}
+                tickFormatter={(value) => roman(Number(value))}
               />
               <Tooltip
                 contentStyle={{
@@ -147,29 +175,42 @@ export function MagnitudeHistory({
                   color: isDarkMode ? "#cbd5e1" : "#475569",
                   fontFamily: "JetBrains Mono",
                 }}
+                formatter={(_value, _name, item) => {
+                  const d = item.payload as (typeof chartData)[number];
+                  return [
+                    `PEIS ${d.peis ? d.peis.roman : "-"}${d.pga != null ? ` · ${d.pga.toFixed(2)} gal` : ""}`,
+                    "Intensity",
+                  ];
+                }}
               />
               <ReferenceLine
-                y={10.5}
-                stroke="#F59E0B"
+                y={NOTICE_LEVEL - 0.5}
+                stroke={TONE_COLOR.WEAK}
                 strokeDasharray="4 3"
-                strokeOpacity={0.6}
+                strokeOpacity={0.5}
               />
               <ReferenceLine
-                y={12}
-                stroke="#EF4444"
+                y={ALERT_LEVEL - 0.5}
+                stroke={TONE_COLOR.MODERATE}
+                strokeDasharray="4 3"
+                strokeOpacity={0.9}
+              />
+              <ReferenceLine
+                y={5.5}
+                stroke={TONE_COLOR.STRONG}
                 strokeDasharray="4 3"
                 strokeOpacity={0.7}
               />
               <Area
                 type="monotone"
-                dataKey="magnitude"
+                dataKey="mmi"
                 fill="url(#magHistGrad)"
                 stroke="none"
                 isAnimationActive={false}
               />
               <Line
                 type="monotone"
-                dataKey="magnitude"
+                dataKey="mmi"
                 stroke={color}
                 strokeWidth={2}
                 dot={false}

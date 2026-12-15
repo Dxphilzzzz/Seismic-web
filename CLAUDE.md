@@ -17,9 +17,16 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - The data source is changing from the old ESP32 + MPU6050 to the Orange Pi node. The node writes **the same** `/readings` records (6 fields, magnitude with gravity in m/s², thresholds 10.5 / 12), one every 2 s, plus a `/sensors/banaybanay-01` heartbeat every 30 s. **No code change is needed in this repo**: `useSeismicData.ts` and `useSensors.ts` already read `/readings` and `/sensors`.
 - The node's uplink is **live since 2026-12-14** (one reading per 2 s + heartbeat). The database rules from `Seismic_App/database.rules.json` were published the same day.
 - **Admin login = Firebase Auth** with the `admin` claim (`src/hooks/useAuth.ts`, since 2026-12-14; the old hard-coded test login is gone). Admin writes (announcements, `activityLogs`, `alerts`) are rejected by the rules without the claim.
-- **Live Seismograph** (`src/components/charts/Seismograph.tsx`, 2026-12-14) is a port of the node dashboard's canvas trace chart (`SIM/web/ui/assets/js/charts/TraceChart.js`): BNBY.HNZ/HNN/HNE traces, window 1/2/5/10 min, Show All 3 / Z only / Combined, Freeze. Firebase has 1 reading per 2 s, so gravity is removed by subtracting each axis' window mean; keep the two charts in step when changing either.
+- **Live Seismograph** (`src/components/charts/Seismograph.tsx`, 2026-12-14, updated 2026-12-16) is a port of the node dashboard's canvas trace chart (`SIM/web/ui/assets/js/charts/TraceChart.js`): Combined (default) / All 3 / Z only, window 1/2/5/10 min, Freeze. Firebase has 1 reading per 2 s, so gravity is removed by subtracting each axis' window mean; keep the two charts in step when changing either.
 - Hosted on **Cloudflare Workers** (`seismic-web`). `wrangler login` fails on the user's PC (OAuth request_forbidden): deploy with `$env:CLOUDFLARE_API_TOKEN` + `$env:CLOUDFLARE_ACCOUNT_ID`, `npm run deploy`. `.env.local` (copied from `.env.local.example`) must exist at build time.
 - Old ESP32 data under `seismic/history` / `seismic/live` is not read by this app (broken timestamps). Leave it or delete it in the console.
+
+## Matched to the node's dashboard (2026-12-16)
+- Intensity first, like the node's offline dashboard: PEIS from `pga` (`src/utils/intensity.ts` = port of `SIM/web/ui/assets/js/utils/intensity.js`; keep in step), KPIs Current Intensity / PGA / Peak Intensity (+ Total/Last Event on admin), "Intensity History" chart, Analytics in PGA, the gravity-included value only as "Total acceleration".
+- Event log, trend, event counts come from the node's detected events (`/events`, `src/hooks/useEvents.ts`), no longer from every reading.
+- Earthquake alarm (`src/components/dashboard/QuakeAlert.tsx`, port of the node's `QuakeAlertView`): modal + `public/audio/alarm.mp3` + vibration when the 2 newest readings (consecutive 2-s windows) reach PEIS IV; silent notice at III.
+- Seismograph: Combined (solid centred band) by default, traces named Z / Y / X / Combined, readout PGA + PEIS, colours by PEIS.
+- **Data needs three steps (see the contract):** publish `Seismic_App/database.rules.json` (adds `pga` + `/events`), deploy this app, then set `firebase.send_pga_events: true` on the node. Until then the intensity panels say "Waiting for PGA from the node" and the event log is empty.
 
 ## Rules for working in this repo
 - **Don't change the reading/sensor schema or the 10.5 / 12 thresholds here alone.** It's a coordinated change: rules + mobile model + web types + node uplink (see the contract).
@@ -27,4 +34,4 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - **Don't commit or push** unless the user asks. Never commit `.env.local` or any service-account key.
 - Deployed path overrides: check `NEXT_PUBLIC_FIREBASE_*_PATH` in the hosting settings (the repo has `wrangler.toml`, i.e. Cloudflare; the README says Vercel). Unset means the defaults `/readings` and `/sensors`, which match the node.
 - **Known issue (not fixed):** this app's `/announcements` format (`tone`, `active`, `createdBy`) differs from the mobile app's (`published`, `updatedAt`); the rules accept both. See the contract before touching announcements.
-- **Later, planned:** show node-only data (PGA in gal, detected events instead of "every reading is an event", battery/solar). This needs new fields in the contract first.
+- PGA and detected events came to this app on 2026-12-16 (contract updated). Still node-only: 500 Hz waveforms, day/month/year comparison, GPS, node health; battery/solar is 0 until the node has a monitor.
