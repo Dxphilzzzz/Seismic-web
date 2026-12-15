@@ -35,3 +35,13 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - Deployed path overrides: check `NEXT_PUBLIC_FIREBASE_*_PATH` in the hosting settings (the repo has `wrangler.toml`, i.e. Cloudflare; the README says Vercel). Unset means the defaults `/readings` and `/sensors`, which match the node.
 - **Known issue (not fixed):** this app's `/announcements` format (`tone`, `active`, `createdBy`) differs from the mobile app's (`published`, `updatedAt`); the rules accept both. See the contract before touching announcements.
 - PGA and detected events came to this app on 2026-12-16 (contract updated). Still node-only: 500 Hz waveforms, day/month/year comparison, GPS, node health; battery/solar is 0 until the node has a monitor.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
