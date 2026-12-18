@@ -143,3 +143,41 @@ body {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Full-screen earthquake alarm (components/dashboard/QuakeAlert.tsx), as on the
+   node: amber with dark text (PEIS IV–V), red with white text (VI+). The whole
+   screen pulses slowly (~0.8/s, below the 3 flashes/s limit); off with reduced
+   motion. */
+.quake-alert {
+  --qa-a: #f59e0b;
+  --qa-b: #fbbf24;
+  --qa-ink: #1f1300;
+  background: var(--qa-a);
+  color: var(--qa-ink);
+  -webkit-overflow-scrolling: touch;
+  animation: qa-pulse 1.2s ease-in-out infinite alternate;
+}
+.quake-alert--strong {
+  --qa-a: #dc2626;
+  --qa-b: #991b1b;
+  --qa-ink: #ffffff;
+}
+.quake-alert__siren {
+  background: var(--qa-ink);
+  color: var(--qa-a);
+  animation: qa-ring 1.2s ease-out infinite;
+}
+@keyframes qa-pulse {
+  from { background: var(--qa-a); }
+  to { background: var(--qa-b); }
+}
+@keyframes qa-ring {
+  from { box-shadow: 0 0 0 0 var(--qa-ink); }
+  to { box-shadow: 0 0 0 0.9rem transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quake-alert,
+  .quake-alert__siren {
+    animation: none;
+  }
+}

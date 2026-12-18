@@ -11,6 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { SeismicEvent, SeismicHistoryEntry } from "@/types";
+import { InfoButton } from "@/components/help/InfoButton";
 import { cn, computeAnalytics, getStatusBg } from "@/utils";
 
 interface AnalyticsPanelProps {
@@ -100,6 +101,7 @@ export function AnalyticsPanel({
             )}
           >
             Analytics Summary
+            <InfoButton term="analytics" label="the analytics" />
           </h2>
           <p
             className={cn(

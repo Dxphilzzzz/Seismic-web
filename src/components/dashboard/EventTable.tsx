@@ -20,6 +20,8 @@ import {
   formatTimestamp,
   getStatusBg,
 } from "@/utils";
+import { Bantay } from "@/components/help/Bantay";
+import { InfoButton } from "@/components/help/InfoButton";
 
 interface EventTableProps {
   /** Events detected by the node (/events), newest first. */
@@ -39,6 +41,8 @@ const sortValue = (e: SeismicEvent, key: SortKey) =>
  * Same columns as the node's event log: Started, Intensity (PEIS from PGA),
  * PGA, Duration, Total acceleration (the apps' magnitude), X, Y, Z. The 500 Hz
  * waveform files stay on the node (its offline dashboard has the download).
+ * Phones (< 640 px): one small card per event instead of the wide table
+ * (2026-12-18, expert review); an empty log shows Bantay keeping watch.
  */
 export function EventTable({ events, isDarkMode = false }: EventTableProps) {
   const [search, setSearch] = useState("");
@@ -107,6 +111,7 @@ export function EventTable({ events, isDarkMode = false }: EventTableProps) {
               )}
             >
               Event Log
+              <InfoButton term="event" label="an event" />
             </h2>
             <p
               className={cn(
@@ -183,9 +188,62 @@ export function EventTable({ events, isDarkMode = false }: EventTableProps) {
         </div>
       </div>
 
+      {pageData.length === 0 && (
+        <div className="flex flex-col items-center gap-2 py-8 text-center sm:hidden">
+          <Bantay pose="calm" className="h-16 w-16" />
+          <p className={isDarkMode ? "text-gray-400" : "text-slate-500"}>
+            {events.length ? "No events found" : "All quiet. Bantay keeps watch."}
+          </p>
+        </div>
+      )}
+
+      {/* Phones: one card per event. */}
+      <ul className="space-y-3 sm:hidden">
+        {pageData.map((row, index) => (
+          <li
+            key={row.id}
+            className={cn(
+              "grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border p-3",
+              isDarkMode ? "border-white/10" : "border-slate-200",
+              index === 0 && (isDarkMode ? "bg-accent-blue/5" : "bg-sky-50"),
+            )}
+          >
+            <div className="col-span-2 flex items-center justify-between gap-2">
+              <span className={cn("text-sm font-semibold", isDarkMode ? "text-white" : "text-slate-900")}>
+                {formatTimestamp(row.start)}
+              </span>
+              <span
+                title={row.peis.name}
+                className={cn(
+                  "inline-flex whitespace-nowrap rounded border px-2 py-0.5 font-mono text-xs font-bold",
+                  getStatusBg(row.peis.tone),
+                )}
+              >
+                PEIS {row.peis.roman}
+              </span>
+            </div>
+            {(
+              [
+                ["PGA (gal)", row.pga.toFixed(2)],
+                ["Duration", `${row.durationS.toFixed(1)} s`],
+                ["Total (m/s²)", row.magnitude.toFixed(4)],
+                ["X / Y / Z (m/s²)", `${row.x.toFixed(2)} / ${row.y.toFixed(2)} / ${row.z.toFixed(2)}`],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+                <p className={cn("truncate font-mono text-sm", isDarkMode ? "text-gray-200" : "text-slate-700")}>
+                  {value}
+                </p>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+
       <div
         className={cn(
-          "overflow-x-auto rounded-xl border",
+          "hidden overflow-x-auto rounded-xl border sm:block",
           isDarkMode ? "border-white/5" : "border-slate-200",
         )}
       >
@@ -207,7 +265,7 @@ export function EventTable({ events, isDarkMode = false }: EventTableProps) {
                   title={title || undefined}
                   onClick={() => handleSort(key as SortKey)}
                   className={cn(
-                    "cursor-pointer select-none px-4 py-3 text-left text-xs font-medium uppercase tracking-wider transition-colors",
+                    "cursor-pointer select-none px-4 py-3 text-left text-[13px] font-medium uppercase tracking-wider transition-colors",
                     isDarkMode
                       ? "text-gray-400 hover:text-white"
                       : "text-slate-500 hover:text-slate-800",
@@ -244,7 +302,10 @@ export function EventTable({ events, isDarkMode = false }: EventTableProps) {
                     isDarkMode ? "text-gray-600" : "text-slate-500",
                   )}
                 >
-                  No events found
+                  <div className="flex flex-col items-center gap-2">
+                    <Bantay pose="calm" className="h-16 w-16" />
+                    {events.length ? "No events found" : "All quiet. Bantay keeps watch."}
+                  </div>
                 </td>
               </tr>
             ) : (

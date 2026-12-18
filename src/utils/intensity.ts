@@ -80,3 +80,21 @@ export function peis(pgaGal: number | null | undefined): PeisInfo | null {
   const mmi = mmiFromPga(Number(pgaGal));
   return { ...peisInfo(peisFromMmi(mmi)), mmi };
 }
+
+/** Two newest readings at most this far apart = consecutive 2-s windows. */
+export const CONSECUTIVE_MS = 4_500;
+
+/**
+ * Sustained level (rejects knocks), shared by the alarm and the "Right now"
+ * card: the highest PEIS level BOTH of the 2 newest readings reach, if they
+ * come from consecutive 2-s windows (the node's own page uses 2 of the last
+ * 3 one-second readings). history is newest first. peak = the stronger one.
+ */
+export function sustained<T extends { timestamp: number; pga: number | null; peis: PeisInfo | null }>(
+  history: T[],
+): { level: number; peak: T | undefined } {
+  const [a, b] = history;
+  if (!a || !b || a.timestamp - b.timestamp > CONSECUTIVE_MS) return { level: 0, peak: a };
+  const level = Math.min(a.peis?.level ?? 0, b.peis?.level ?? 0);
+  return { level, peak: (a.pga ?? -1) >= (b.pga ?? -1) ? a : b };
+}

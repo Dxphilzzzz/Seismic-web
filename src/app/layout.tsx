@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { LangProvider } from "@/i18n/LangContext";
+import { BantaySprite } from "@/components/help/Bantay";
+import { HelpDialog } from "@/components/help/HelpDialog";
 
 export const metadata: Metadata = {
   title: "Seismic Monitoring Dashboard",
@@ -21,7 +24,11 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body>
-        {children}
+        <BantaySprite />
+        <LangProvider>
+          {children}
+          <HelpDialog />
+        </LangProvider>
         <Toaster
           position="top-right"
           toastOptions={{

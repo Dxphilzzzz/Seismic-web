@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import type { ChartDataPoint } from "@/types";
+import { InfoButton } from "@/components/help/InfoButton";
 import { cn } from "@/utils";
 
 interface XYZChartProps {
@@ -44,7 +45,8 @@ export function XYZChart({ chartData, isDarkMode = false }: XYZChartProps) {
               isDarkMode ? "text-white" : "text-slate-900",
             )}
           >
-            Acceleration Axes - X / Y / Z
+            Shaking by Direction (X / Y / Z)
+            <InfoButton term="axes" label="X / Y / Z" />
           </h2>
           <p
             className={cn(

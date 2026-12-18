@@ -23,6 +23,7 @@ import {
   YAxis,
 } from "recharts";
 import type { SeismicHistoryEntry } from "@/types";
+import { InfoButton } from "@/components/help/InfoButton";
 import { cn, formatTime } from "@/utils";
 import {
   ALERT_LEVEL,
@@ -89,6 +90,7 @@ export function MagnitudeHistory({
               )}
             >
               Intensity History
+              <InfoButton term="history" label="intensity history" />
             </h2>
             <p
               className={cn(

@@ -8,6 +8,7 @@ import {
   Calendar,
   Clock,
   Download,
+  Info,
   LogOut,
   Moon,
   ShieldCheck,
@@ -20,6 +21,8 @@ import { useClock } from "@/hooks/useClock";
 import { cn } from "@/utils";
 import type { AlertEvent, SensorWithState } from "@/types";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
+import { useLang } from "@/i18n/LangContext";
+import { LANGS, type Lang } from "@/i18n";
 
 interface HeaderProps {
   isConnected: boolean;
@@ -48,6 +51,7 @@ export function Header({
 }: HeaderProps) {
   const { time, date } = useClock();
   const isAdmin = role === "admin";
+  const { lang, setLang, t } = useLang();
   const title = isAdmin
     ? "Operations dashboard"
     : "Earthquake activity dashboard";
@@ -92,8 +96,7 @@ export function Header({
                 isDarkMode ? "text-slate-400" : "text-slate-600",
               )}
             >
-              Live ground-motion readings and recent seismic events from the
-              monitoring network.
+              {t("lead")}
             </p>
           )}
         </div>
@@ -123,6 +126,38 @@ export function Header({
               <span className="status-dot h-2 w-2 rounded-full bg-emerald-400" />
             )}
           </div>
+
+          <select
+            aria-label="Language"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as Lang)}
+            className={cn(
+              "rounded-lg border px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-[#6d5ae6]",
+              isDarkMode
+                ? "border-white/10 bg-slate-900 text-slate-200"
+                : "border-[#ece6f7] bg-white text-slate-700",
+            )}
+          >
+            {LANGS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            data-info="guide"
+            className={cn(
+              "inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
+              isDarkMode
+                ? "border-white/10 bg-slate-900 text-slate-200 hover:bg-slate-800"
+                : "border-[#d4ccff] bg-[#efebff] text-[#4a3cc0] hover:bg-[#e6e0ff]",
+            )}
+          >
+            <Info className="h-4 w-4" />
+            {t("help")}
+          </button>
 
           <button
             type="button"

@@ -18,7 +18,7 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - The node's uplink is **live since 2026-12-14** (one reading per 2 s + heartbeat). The database rules from `Seismic_App/database.rules.json` were published the same day.
 - **Admin login = Firebase Auth** with the `admin` claim (`src/hooks/useAuth.ts`, since 2026-12-14; the old hard-coded test login is gone). Admin writes (announcements, `activityLogs`, `alerts`) are rejected by the rules without the claim.
 - **Live Seismograph** (`src/components/charts/Seismograph.tsx`, 2026-12-14, updated 2026-12-16) is a port of the node dashboard's canvas trace chart (`SIM/web/ui/assets/js/charts/TraceChart.js`): Combined (default) / All 3 / Z only, window 1/2/5/10 min, Freeze. Firebase has 1 reading per 2 s, so gravity is removed by subtracting each axis' window mean; keep the two charts in step when changing either.
-- Hosted on **Cloudflare Workers** (`seismic-web`). `wrangler login` fails on the user's PC (OAuth request_forbidden): deploy with `$env:CLOUDFLARE_API_TOKEN` + `$env:CLOUDFLARE_ACCOUNT_ID`, `npm run deploy`. `.env.local` (copied from `.env.local.example`) must exist at build time.
+- Hosted on **Cloudflare Workers** (`seismic-web`). **Workers Builds auto-deploys every push to `main`** (confirmed 2026-12-16), so pushing to `main` = going live. Manual alternative: `wrangler login` fails on the user's PC (OAuth request_forbidden): deploy with `$env:CLOUDFLARE_API_TOKEN` + `$env:CLOUDFLARE_ACCOUNT_ID`, `npm run deploy`. `.env.local` (copied from `.env.local.example`) must exist at build time.
 - Old ESP32 data under `seismic/history` / `seismic/live` is not read by this app (broken timestamps). Leave it or delete it in the console.
 
 ## Matched to the node's dashboard (2026-12-16)
@@ -27,6 +27,11 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - Earthquake alarm (`src/components/dashboard/QuakeAlert.tsx`, port of the node's `QuakeAlertView`): modal + `public/audio/alarm.mp3` + vibration when the 2 newest readings (consecutive 2-s windows) reach PEIS IV; silent notice at III.
 - Seismograph: Combined (solid centred band) by default, traces named Z / Y / X / Combined, readout PGA + PEIS, colours by PEIS.
 - **Data needs three steps (see the contract):** publish `Seismic_App/database.rules.json` (adds `pga` + `/events`), deploy this app, then set `firebase.send_pga_events: true` on the node. Until then the intensity panels say "Waiting for PGA from the node" and the event log is empty.
+
+## Mirrored from the node's dashboard (2026-12-18)
+- "Right now" card (`StatusHero.tsx`), (i) buttons + **Help & terms** window, **English / Bisaya / Filipino** switch (`src/i18n/`, generated from the node's texts; web-only wording in `src/i18n/webTexts.ts`), mascot **Bantay**, pastel light theme, **full-screen alarm** with DROP / COVER / HOLD ON steps, **sound always on** + start screen, **Strongest Event** KPI, phone layouts (2 KPI cards per row, event cards), **interactive seismograph** (drag, pinch, tap, double-tap). Details in `webapp.md` §8.
+- When the node's Help texts change, regenerate `src/i18n/glossaryData.ts` / `i18nData.ts` / `bantaySprite.ts` from `SIM/web/ui` (a Node `vm` script reading `glossary.js`, `i18n.js`, `Mascot.js`, `index.html`; see `webapp.md`) and keep `webTexts.ts`' exact-sentence swaps matching.
+- Until the node sends `pga` (rules publish + `send_pga_events: true`, see the contract), the "Right now" card says "Waiting for intensity data" and the intensity panels wait.
 
 ## Rules for working in this repo
 - **Don't change the reading/sensor schema or the 10.5 / 12 thresholds here alone.** It's a coordinated change: rules + mobile model + web types + node uplink (see the contract).

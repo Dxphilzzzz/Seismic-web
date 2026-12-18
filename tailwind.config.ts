@@ -26,6 +26,13 @@ const config: Config = {
           red: "#EF4444",
         },
         border: "#1F2937",
+        // Pastel light theme (2026-12-18, as on the node's dashboard): the light
+        // greys get a lavender tint. Dark-mode shades (700+) are unchanged.
+        slate: {
+          50: "#faf8fe",
+          100: "#f1ecf9",
+          200: "#ece6f7",
+        },
       },
       fontFamily: {
         mono: ["'JetBrains Mono'", "monospace"],

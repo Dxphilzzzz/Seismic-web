@@ -24,6 +24,8 @@ import { useSeismicData } from "@/hooks/useSeismicData";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useEvents } from "@/hooks/useEvents";
 import { QuakeAlert } from "@/components/dashboard/QuakeAlert";
+import { StatusHero } from "@/components/dashboard/StatusHero";
+import { InfoButton } from "@/components/help/InfoButton";
 import { Header } from "@/components/dashboard/Header";
 import { KPICards } from "@/components/dashboard/KPICards";
 import { Seismograph } from "@/components/charts/Seismograph";
@@ -154,11 +156,11 @@ export default function Dashboard({
 
   const themeClasses = isDarkMode
     ? "bg-slate-950 text-slate-100"
-    : "bg-slate-100/80 text-slate-900";
+    : "bg-[#f5f2fb] text-[#2b2d42]";
 
   const cardClasses = isDarkMode
     ? "border border-white/10 bg-slate-900/80 text-slate-100 shadow-sm shadow-black/20"
-    : "border border-slate-200 bg-[#f8fafc] text-slate-800 shadow-sm";
+    : "border border-[#ece6f7] bg-white text-[#2b2d42] shadow-sm";
 
   // Readings download (admin header): same columns as the node's export.
   const downloadHistory = () => {
@@ -340,6 +342,13 @@ export default function Dashboard({
               </label>
             </div>
 
+            <StatusHero
+              liveData={liveData}
+              history={history}
+              isConnected={isConnected}
+              isLoading={isLoading}
+            />
+
             <KPICards
               role={role}
               liveData={liveData}
@@ -361,7 +370,7 @@ export default function Dashboard({
             <div className="grid gap-4 lg:grid-cols-3">
               <section
                 className={cn(
-                  "rounded-2xl p-4 shadow-sm sm:p-5 lg:col-span-2",
+                  "rounded-[1.375rem] p-4 shadow-sm sm:p-5 lg:col-span-2",
                   cardClasses,
                 )}
               >
@@ -370,12 +379,18 @@ export default function Dashboard({
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                       Activity trend
                     </p>
-                    <h2 className="mt-1 text-xl font-semibold">
+                    <h2 className="mt-1 flex items-center text-xl font-semibold">
                       Activity overview
+                      <InfoButton term="trend" label="the activity trend" />
                     </h2>
                   </div>
                   <div
-                    className="flex items-center gap-1 rounded-lg border border-slate-200/60 bg-slate-100/70 p-1 dark:border-slate-700 dark:bg-slate-800/50"
+                    className={cn(
+                      "flex items-center gap-1 rounded-lg border p-1",
+                      isDarkMode
+                        ? "border-slate-700 bg-slate-800/50"
+                        : "border-slate-200/60 bg-slate-100/70",
+                    )}
                     role="group"
                     aria-label="Activity trend period"
                   >
@@ -388,8 +403,12 @@ export default function Dashboard({
                         className={cn(
                           "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors",
                           trendPeriod === period
-                            ? "bg-white text-sky-700 shadow-sm dark:bg-slate-700 dark:text-sky-300"
-                            : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white",
+                            ? isDarkMode
+                              ? "bg-slate-700 text-sky-300"
+                              : "bg-white text-[#5b48d6] shadow-sm"
+                            : isDarkMode
+                              ? "text-slate-300 hover:text-white"
+                              : "text-slate-600 hover:text-slate-900",
                         )}
                       >
                         {period}
@@ -454,7 +473,7 @@ export default function Dashboard({
               </section>
 
               <div
-                className={cn("rounded-2xl p-4 shadow-sm sm:p-5", cardClasses)}
+                className={cn("rounded-[1.375rem] p-4 shadow-sm sm:p-5", cardClasses)}
               >
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                   Overview
@@ -466,6 +485,7 @@ export default function Dashboard({
                       title="Total acceleration including gravity (about 9.78 at rest), the value the mobile app uses. Not the Richter magnitude."
                     >
                       Total acceleration (m/s², incl. gravity)
+                      <InfoButton term="total" label="total acceleration" />
                     </p>
                     <p className="mt-1 font-mono text-2xl font-bold">
                       {liveData ? liveData.magnitude.toFixed(3) : "-"}
