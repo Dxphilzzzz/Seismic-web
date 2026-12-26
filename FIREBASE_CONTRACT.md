@@ -10,7 +10,7 @@ Project `seismic-monitoring-system`, Realtime Database
 | Path | Written by | Read by |
 |---|---|---|
 | `/readings/{ts}` | **The seismic node** (Orange Pi One + ADXL355, service `seismic-uplink`, code `SIM/uplink/`). Before: an ESP32 + MPU6050. | web `useSeismicData.ts` (`NEXT_PUBLIC_FIREBASE_READINGS_PATH`, default `/readings`); mobile `FirebaseSensorService` (`FIREBASE_READINGS_PATH`, default `readings`) |
-| `/wave/{s000…s299}` | the node (the live waveform, last 10 min; needs `firebase.send_wave`) | web `useWave.ts` |
+| `/wave/{s000…s299}` | the node (the live waveform, last 10 min; needs `firebase.send_wave`) | web `useWave.ts`, mobile `wave_provider.dart` |
 | `/events/{start}` | the node (one per detected event, since 2026-12-16; needs `firebase.send_pga_events`) | web `useEvents.ts` (`NEXT_PUBLIC_FIREBASE_EVENTS_PATH`, default `/events`); mobile `FirebaseSensorService` (newest 200, since 2026-12-24) |
 | `/sensors/{nodeId}` | the node (heartbeat, every 30 s) | web admin `useSensors.ts` (`SensorStatusPanel`, offline alerts) |
 | `/announcements`, `/announcementLogs`, `/activityLogs` | web admin, mobile admin (shared format, see below) | web, mobile |
@@ -72,7 +72,7 @@ The node's own 0.1–25 Hz X/Y/Z at ~50 samples/s (what its dashboard draws), on
 ```
 
 - **Written by** `SIM/uplink/wave.py` in its own thread: a problem here never delays readings, events or the alarm. After an outage it sends what is still in RAM (10 min), newest first.
-- **Read by** the web app (`src/hooks/useWave.ts`, `src/lib/wave.ts`), only while the seismograph is on the screen: `orderByChild('t').startAt(…)`. Without a fresh waveform it draws the 2-s readings as before. The mobile app doesn't use it.
+- **Read by** the web app (`src/hooks/useWave.ts`, `src/lib/wave.ts`), only while the seismograph is on the screen: `orderByChild('t').startAt(…)`. Without a fresh waveform it draws the 2-s readings as before. The mobile app does the same since 2026-12-26 (`lib/models/wave.dart`, `lib/core/providers/wave_provider.dart`); without a waveform it says "Waiting for the waveform…".
 - **Data:** measured ~0.6 KB/s payload from the node plus request headers, ~0.7 KB/s to each viewer (readings included, ~2.5 MB/hour).
 - **ON since 2026-12-26.** To set it up again, in this order: (1) publish `Seismic_App/database.rules.json`, (2) deploy the web app, (3) `send_wave: true` in `SIM/config.yaml`, deploy the node, restart `seismic-uplink`. Any wrong order only means the old view.
 

@@ -4,9 +4,10 @@
  * Live Seismograph: the same display as the node's own dashboard
  * (SIM/web/ui/assets/js/charts/TraceChart.js + views/SeismographView.js).
  *
- * Show: Combined (default) = |a| of the three axes, drawn as a solid band from
- * -peak to +peak of each pixel column, centred like the axis traces; All 3 =
- * Z (vertical), Y, X (horizontal) stacked; Z only. Each trace is centred on zero
+ * Show: All 3 (default) = HNZ (Z, vertical), HNN (Y) and HNE (X, horizontal)
+ * stacked, named by channel code (HN = accelerometer) without a station name;
+ * Z only; Combined = |a| of the three axes, drawn as a solid band from -peak to
+ * +peak of each pixel column, centred like the axis traces. Each trace is centred on zero
  * and auto-scaled to its peak in the window (scale printed in gal), dashed time
  * lines, a min/max envelope per pixel column on a <canvas>. The readout shows the
  * newest PGA and its PEIS intensity; traces turn yellow at PEIS IV–V, red at VI+.
@@ -63,11 +64,11 @@ interface Channel {
 const MODES: Record<Mode, Channel[]> = {
   combined: [{ key: "m", label: "Combined", sub: "X+Y+Z", mirror: true }],
   all: [
-    { key: "z", label: "Z", sub: "Vertical" },
-    { key: "y", label: "Y", sub: "Horizontal" },
-    { key: "x", label: "X", sub: "Horizontal" },
+    { key: "z", label: "HNZ", sub: "Z Vertical" },
+    { key: "y", label: "HNN", sub: "Y Horizontal" },
+    { key: "x", label: "HNE", sub: "X Horizontal" },
   ],
-  z: [{ key: "z", label: "Z", sub: "Vertical" }],
+  z: [{ key: "z", label: "HNZ", sub: "Z Vertical" }],
 };
 
 interface DrawState {
@@ -236,11 +237,12 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = `600 ${W < 480 ? 11 : 13}px ${colors.font}`;
-    ctx.fillText(channel.label, 4, textMid - 7);
+    ctx.fillText(channel.label, 4, textMid - 14);
     ctx.fillStyle = colors.tick;
     ctx.font = `10px ${colors.font}`;
     const range = `±${(scale * 100).toFixed(scale < 0.1 ? 2 : 1)} gal`;
-    ctx.fillText(`${channel.sub} ${range}`, 4, textMid + 8);
+    ctx.fillText(channel.sub, 4, textMid + 1);
+    ctx.fillText(range, 4, textMid + 14);
 
     ctx.save();
     ctx.beginPath();
@@ -391,7 +393,7 @@ export function Seismograph({
   isDarkMode = false,
 }: SeismographProps) {
   const [windowMinutes, setWindowMinutes] = useState(5);
-  const [mode, setMode] = useState<Mode>("combined");
+  const [mode, setMode] = useState<Mode>("all");
   const [now, setNow] = useState(() => Date.now());
   // View: follow = right edge on the newest reading; span = zoomed width (null = the time window).
   const [view, setView] = useState<{ follow: boolean; span: number | null; end: number }>({
@@ -705,9 +707,9 @@ export function Seismograph({
               onChange={(e) => setMode(e.target.value as Mode)}
               className={selectClass}
             >
-              <option value="combined">Combined</option>
               <option value="all">All 3 (X, Y, Z)</option>
               <option value="z">Z only</option>
+              <option value="combined">Combined</option>
             </select>
           </label>
           <button
