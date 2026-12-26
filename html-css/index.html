@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Solar-Powered IoT Seismic Intensity Monitoring and Early Warning System" />
+    <title>Seismic Monitoring Dashboard</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" />
+    <link rel="stylesheet" href="assets/css/main.css" />
+
+    <!-- Applies the saved theme before first paint. -->
+    <script src="assets/js/boot/theme.js"></script>
+  </head>
+
+  <body>
+    <!-- ================================================================== -->
+    <!-- Loading overlay                                                     -->
+    <!-- ================================================================== -->
+    <div class="loader" id="loader" role="status" aria-live="polite">
+      <div class="loader__mark">
+        <span class="loader__ring"></span>
+        <span class="icon icon--lg" data-icon="activity"></span>
+      </div>
+      <div class="loader__text">
+        <h2 class="loader__title">Connecting to Firebase</h2>
+        <p class="loader__subtitle">Seismic Monitoring System - Initializing...</p>
+      </div>
+      <div class="loader__bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
+
+    <div class="app-shell">
+      <div class="app-shell__main">
+        <!-- Error banner -->
+        <div class="error-banner" id="error-banner" role="alert" hidden>
+          <span class="icon icon--md" data-icon="wifi-off"></span>
+          <div class="error-banner__body">
+            <p class="error-banner__title">Firebase Connection Error</p>
+            <p class="error-banner__message" data-bind="message"></p>
+          </div>
+          <button type="button" class="btn btn--sm btn--tone" data-action="retry">
+            <span class="icon icon--xs" data-icon="refresh-cw"></span>Retry
+          </button>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- Header                                                            -->
+        <!-- ================================================================ -->
+        <header class="app-header" id="app-header">
+          <div class="app-header__top">
+            <div class="app-header__intro">
+              <p class="eyebrow">Public seismic intelligence</p>
+              <h1 class="app-header__title">Earthquake activity dashboard</h1>
+              <p class="app-header__lead">Live ground-motion readings and recent seismic events from the monitoring network.</p>
+            </div>
+
+            <div class="app-header__actions">
+              <div class="status-pill" data-role="connection" data-state="offline" aria-live="polite">
+                <span class="icon status-pill__on" data-icon="wifi"></span>
+                <span class="icon status-pill__off" data-icon="wifi-off"></span>
+                <span class="status-pill__label" data-bind="connection">OFFLINE</span>
+                <span class="dot dot--pulse"></span>
+              </div>
+
+              <button type="button" class="btn" data-action="toggle-theme" aria-label="Toggle colour theme">
+                <span class="icon only-light" data-icon="sun-medium"></span><span class="only-light">Light</span>
+                <span class="icon only-dark" data-icon="moon"></span><span class="only-dark">Dark</span>
+              </button>
+
+              <a class="btn btn--accent" href="login.html">
+                <span class="icon" data-icon="shield-check"></span>
+                Admin Login
+                <span class="icon" data-icon="arrow-right"></span>
+              </a>
+            </div>
+          </div>
+
+          <div class="meta-grid">
+            <div class="meta-item">
+              <span class="icon" data-icon="calendar"></span>
+              <div>
+                <p class="meta-item__label">Local time</p>
+                <p class="meta-item__value" data-bind="clock">—</p>
+              </div>
+            </div>
+            <div class="meta-item">
+              <span class="icon" data-icon="clock"></span>
+              <div>
+                <p class="meta-item__label">Latest reading</p>
+                <p class="meta-item__value" data-bind="latest">Waiting for readings</p>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Public announcement -->
+        <section class="announcement-wrap" id="announcement-banner" aria-label="Announcement" hidden>
+          <div class="announcement" data-tone="info">
+            <span class="icon icon--md announcement__icon announcement__icon--info" data-icon="info"></span>
+            <span class="icon icon--md announcement__icon announcement__icon--maintenance" data-icon="wrench"></span>
+            <span class="icon icon--md announcement__icon announcement__icon--warning" data-icon="circle-alert"></span>
+            <div>
+              <p class="announcement__title" data-bind="title"></p>
+              <p class="announcement__message" data-bind="message"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- Main content                                                      -->
+        <!-- ================================================================ -->
+        <main class="container">
+          <div class="toolbar toolbar--end">
+            <label class="picker">
+              <span class="icon" data-icon="map-pin"></span>
+              <span>Address</span>
+              <select class="select" aria-label="Dashboard address">
+                <option value="">Select address</option>
+                <option value="Banaybanay">Banaybanay</option>
+                <option value="Lupon">Lupon</option>
+                <option value="Mati">Mati</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- KPI cards (public: 4) -->
+          <section class="kpi-grid" id="kpis" aria-label="Key metrics">
+            <article class="kpi card card--alt tone-blue" data-kpi="magnitude">
+              <div class="kpi__head"><span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="activity"></span></span></div>
+              <p class="kpi__label">Current Magnitude</p>
+              <p class="kpi__value" data-bind="value">-</p>
+              <p class="kpi__sub">m/s²</p>
+            </article>
+            <article class="kpi kpi--badge card card--alt tone-lime" data-kpi="intensity">
+              <div class="kpi__head"><span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="alert-triangle"></span></span></div>
+              <p class="kpi__label">Current Intensity</p>
+              <p class="kpi__value" data-bind="value">-</p>
+              <p class="kpi__sub">Seismic Level</p>
+            </article>
+            <article class="kpi card card--alt tone-yellow" data-kpi="peak">
+              <div class="kpi__head"><span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="trending-up"></span></span></div>
+              <p class="kpi__label">Peak Magnitude</p>
+              <p class="kpi__value" data-bind="value">-</p>
+              <p class="kpi__sub">Highest in loaded history</p>
+            </article>
+            <article class="kpi card card--alt" data-kpi="health" data-state="offline">
+              <div class="kpi__head"><span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="server"></span></span></div>
+              <p class="kpi__label">System Health</p>
+              <p class="kpi__value" data-bind="value">OFFLINE</p>
+              <p class="kpi__sub" data-bind="sub">Connection lost</p>
+            </article>
+          </section>
+
+          <!-- Activity trend + overview -->
+          <div class="grid grid--trend">
+            <section class="card" id="activity-trend" aria-labelledby="trend-title">
+              <div class="panel__head panel__head--compact">
+                <div>
+                  <p class="kicker">Activity trend</p>
+                  <h2 class="panel__title panel__title--lg" id="trend-title">Activity overview</h2>
+                </div>
+                <div class="segmented" role="group" aria-label="Activity trend period">
+                  <button type="button" class="segmented__btn" data-period="day" aria-pressed="false">day</button>
+                  <button type="button" class="segmented__btn" data-period="week" aria-pressed="false">week</button>
+                  <button type="button" class="segmented__btn" data-period="monthly" aria-pressed="true">monthly</button>
+                </div>
+              </div>
+              <div class="chart-box chart-box--sm chart-box--ticks-lg" data-chart></div>
+            </section>
+
+            <section class="card" id="overview" aria-label="Overview">
+              <p class="kicker">Overview</p>
+              <div class="stat-list">
+                <div>
+                  <p class="stat__label">Live output</p>
+                  <p class="stat__value stat__value--xl" data-bind="live">-</p>
+                </div>
+                <div>
+                  <p class="stat__label">Connection</p>
+                  <p class="stat__value stat__value--state" data-bind="connection" data-state="offline">Offline</p>
+                </div>
+                <div>
+                  <p class="stat__label">Last update</p>
+                  <p class="stat__value stat__value--mono" data-bind="updated">Waiting for readings</p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Live seismograph -->
+          <section class="card" id="seismograph" data-status="WEAK" aria-labelledby="seismo-title">
+            <div class="panel__head panel__head--stack panel__head--stack-lg">
+              <div class="panel__title-group">
+                <span class="icon-tile tone-green"><span class="icon icon--md" data-icon="activity"></span></span>
+                <div>
+                  <h2 class="panel__title" id="seismo-title">Live Seismograph</h2>
+                  <p class="panel__subtitle">Real-time magnitude waveform</p>
+                </div>
+              </div>
+              <div class="panel__tools">
+                <label class="field-inline">
+                  Time window:
+                  <select class="select select--sm" data-input="window" aria-label="Waveform time window">
+                    <option value="1">1 min</option>
+                    <option value="5">5 mins</option>
+                    <option value="10" selected>10 mins</option>
+                    <option value="30">30 mins</option>
+                    <option value="60">1 hour</option>
+                  </select>
+                </label>
+                <ul class="legend">
+                  <li class="legend__item" data-status="WEAK"><span class="legend__swatch"></span>Normal &lt;10.5</li>
+                  <li class="legend__item" data-status="MODERATE"><span class="legend__swatch"></span>Moderate &lt;12</li>
+                  <li class="legend__item" data-status="STRONG"><span class="legend__swatch"></span>Strong ≥12</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="readout">
+              <span class="readout__label">Current</span>
+              <span class="readout__value" data-bind="current">0.0000</span>
+              <span class="readout__unit">m/s²</span>
+              <span class="dot"></span>
+              <span class="readout__status" data-bind="status">WEAK</span>
+            </div>
+            <div class="chart-box chart-box--md" data-chart></div>
+          </section>
+
+          <!-- Axes + magnitude history -->
+          <div class="grid grid--halves">
+            <section class="card card--alt card--flat" id="axes-chart" aria-labelledby="axes-title">
+              <div class="panel__head">
+                <div class="panel__title-group">
+                  <span class="icon-tile tone-violet"><span class="icon icon--md" data-icon="bar-chart"></span></span>
+                  <div>
+                    <h2 class="panel__title" id="axes-title">Acceleration Axes - X / Y / Z</h2>
+                    <p class="panel__subtitle">Multi-axis accelerometer readings from MPU6050</p>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-box" data-chart></div>
+              <ul class="legend legend--center">
+                <li class="legend__item tone-blue"><span class="legend__swatch legend__swatch--line"></span>X</li>
+                <li class="legend__item tone-lime"><span class="legend__swatch legend__swatch--line"></span>Y</li>
+                <li class="legend__item tone-yellow"><span class="legend__swatch legend__swatch--line"></span>Z</li>
+              </ul>
+            </section>
+
+            <section class="card card--alt card--flat" id="magnitude-history" aria-labelledby="history-title">
+              <div class="panel__head">
+                <div class="panel__title-group">
+                  <span class="icon-tile tone-yellow"><span class="icon icon--md" data-icon="trending-up"></span></span>
+                  <div>
+                    <h2 class="panel__title" id="history-title">Magnitude History</h2>
+                    <p class="panel__subtitle">Historical magnitude over time - last 100 entries</p>
+                  </div>
+                </div>
+                <span class="badge badge--lg tone-yellow" data-bind="peak" hidden></span>
+              </div>
+              <div class="chart-box" data-chart></div>
+            </section>
+          </div>
+
+          <!-- Analytics summary -->
+          <section class="card" id="analytics" aria-labelledby="analytics-title">
+            <div class="panel__head">
+              <div class="panel__title-group">
+                <span class="icon-tile tone-violet"><span class="icon icon--md" data-icon="bar-chart"></span></span>
+                <div>
+                  <h2 class="panel__title" id="analytics-title">Analytics Summary</h2>
+                  <p class="panel__subtitle">Computed statistics from all <span data-bind="total">0</span> recorded events</p>
+                </div>
+              </div>
+            </div>
+            <div class="metric-grid">
+              <div class="metric-tile tone-blue">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="activity"></span></span>
+                <p class="metric-tile__label">Average Magnitude</p>
+                <p class="metric-tile__value" data-bind="average">-</p>
+                <p class="metric-tile__unit">m/s²</p>
+              </div>
+              <div class="metric-tile tone-red">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="trending-up"></span></span>
+                <p class="metric-tile__label">Peak Magnitude</p>
+                <p class="metric-tile__value" data-bind="peak">-</p>
+                <p class="metric-tile__unit">m/s²</p>
+              </div>
+              <div class="metric-tile tone-lime">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="trending-down"></span></span>
+                <p class="metric-tile__label">Lowest Magnitude</p>
+                <p class="metric-tile__value" data-bind="lowest">-</p>
+                <p class="metric-tile__unit">m/s²</p>
+              </div>
+              <div class="metric-tile tone-yellow">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="zap"></span></span>
+                <p class="metric-tile__label">Daily Event Count</p>
+                <p class="metric-tile__value" data-bind="daily">-</p>
+                <p class="metric-tile__unit">events / 24h</p>
+              </div>
+              <div class="metric-tile tone-purple">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="clock"></span></span>
+                <p class="metric-tile__label">Events Per Hour</p>
+                <p class="metric-tile__value" data-bind="hourly">-</p>
+                <p class="metric-tile__unit">events / hr</p>
+              </div>
+              <div class="metric-tile tone-lime">
+                <span class="icon-tile icon-tile--sm"><span class="icon icon--sm" data-icon="tag"></span></span>
+                <p class="metric-tile__label">Most Frequent</p>
+                <span class="badge" data-bind="mostFrequent">-</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Event log -->
+          <section class="card" id="event-log" aria-labelledby="log-title">
+            <div class="panel__head panel__head--stack panel__head--stack-md">
+              <div class="panel__title-group">
+                <span class="icon-tile tone-blue"><span class="icon icon--md" data-icon="table"></span></span>
+                <div>
+                  <h2 class="panel__title" id="log-title">Event Log</h2>
+                  <p class="panel__subtitle" data-bind="count">0 of 0 records</p>
+                </div>
+              </div>
+              <div class="toolbar">
+                <label class="input-icon">
+                  <span class="icon icon--sm" data-icon="search"></span>
+                  <input type="search" class="input input--subtle input--search" placeholder="Search..." aria-label="Search events" data-input="search" />
+                </label>
+                <select class="select select--subtle" aria-label="Filter by status" data-input="status">
+                  <option value="ALL">All Status</option>
+                  <option value="WEAK">WEAK</option>
+                  <option value="MODERATE">MODERATE</option>
+                  <option value="STRONG">STRONG</option>
+                </select>
+                <button type="button" class="btn btn--sm btn--tone tone-green" data-export="csv">
+                  <span class="icon icon--sm" data-icon="download"></span>CSV
+                </button>
+                <button type="button" class="btn btn--sm btn--tone tone-blue" data-export="excel">
+                  <span class="icon icon--sm" data-icon="file-spreadsheet"></span>Excel
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th scope="col" data-col="timestamp"><button type="button" class="table__sort" data-sort="timestamp">Timestamp<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                    <th scope="col" data-col="magnitude"><button type="button" class="table__sort" data-sort="magnitude">Magnitude<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                    <th scope="col" data-col="status"><button type="button" class="table__sort" data-sort="status">Status<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                    <th scope="col" data-col="x"><button type="button" class="table__sort" data-sort="x">X (m/s²)<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                    <th scope="col" data-col="y"><button type="button" class="table__sort" data-sort="y">Y (m/s²)<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                    <th scope="col" data-col="z"><button type="button" class="table__sort" data-sort="z">Z (m/s²)<span class="icon icon--xs" data-icon="chevron-up"></span></button></th>
+                  </tr>
+                </thead>
+                <tbody data-list></tbody>
+                <tbody class="table__empty" data-empty>
+                  <tr><td colspan="6">No events found</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination" data-pagination hidden>
+              <span data-bind="pageInfo"></span>
+              <div class="pagination__buttons">
+                <button type="button" class="btn btn--outline" data-page="-1" aria-label="Previous page"><span class="icon" data-icon="chevron-left"></span></button>
+                <button type="button" class="btn btn--outline" data-page="1" aria-label="Next page"><span class="icon" data-icon="chevron-right"></span></button>
+              </div>
+            </div>
+          </section>
+
+          <footer class="app-footer">
+            Solar-Powered IoT Seismic Intensity Monitoring and Early Warning System - Capstone Research Project
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- Templates (cloned by views for repeated items)                      -->
+    <!-- ================================================================== -->
+    <template id="tpl-event-row">
+      <tr>
+        <td class="cell-time" data-bind="timestamp"></td>
+        <td class="cell-mag" data-bind="magnitude"></td>
+        <td><span class="badge" data-bind="status"></span></td>
+        <td class="cell-axis tone-blue" data-bind="x"></td>
+        <td class="cell-axis tone-lime" data-bind="y"></td>
+        <td class="cell-axis tone-yellow" data-bind="z"></td>
+      </tr>
+    </template>
+
+    <!-- ================================================================== -->
+    <!-- Scripts — order matters: core → utils → services → models →         -->
+    <!-- charts → views → controller → page entry.                          -->
+    <!-- ================================================================== -->
+    <script defer src="assets/js/core/namespace.js"></script>
+    <script defer src="assets/js/config.js"></script>
+    <script defer src="assets/js/core/EventEmitter.js"></script>
+    <script defer src="assets/js/core/Model.js"></script>
+    <script defer src="assets/js/core/View.js"></script>
+    <script defer src="assets/js/core/Icons.js"></script>
+    <script defer src="assets/js/utils/format.js"></script>
+    <script defer src="assets/js/utils/storage.js"></script>
+    <script defer src="assets/js/utils/intensity.js"></script>
+    <script defer src="assets/js/utils/exporter.js"></script>
+    <script defer src="assets/js/services/MockSeismicService.js"></script>
+    <script defer src="assets/js/models/PreferencesModel.js"></script>
+    <script defer src="assets/js/models/SeismicModel.js"></script>
+    <script defer src="assets/js/models/AnnouncementModel.js"></script>
+    <script defer src="assets/js/charts/SvgChart.js"></script>
+    <script defer src="assets/js/charts/LineChart.js"></script>
+    <script defer src="assets/js/charts/BarChart.js"></script>
+    <script defer src="assets/js/views/LoaderView.js"></script>
+    <script defer src="assets/js/views/ErrorBannerView.js"></script>
+    <script defer src="assets/js/views/HeaderView.js"></script>
+    <script defer src="assets/js/views/AnnouncementBannerView.js"></script>
+    <script defer src="assets/js/views/KpiView.js"></script>
+    <script defer src="assets/js/views/TrendChartView.js"></script>
+    <script defer src="assets/js/views/OverviewView.js"></script>
+    <script defer src="assets/js/views/SeismographView.js"></script>
+    <script defer src="assets/js/views/AxesChartView.js"></script>
+    <script defer src="assets/js/views/MagnitudeHistoryView.js"></script>
+    <script defer src="assets/js/views/AnalyticsView.js"></script>
+    <script defer src="assets/js/views/EventTableView.js"></script>
+    <script defer src="assets/js/controllers/DashboardController.js"></script>
+    <script defer src="assets/js/pages/public.js"></script>
+  </body>
+</html>

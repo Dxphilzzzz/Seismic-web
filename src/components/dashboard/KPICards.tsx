@@ -110,7 +110,7 @@ export function KPICards({
       value: isConnected ? "ONLINE" : "OFFLINE",
       icon: Server,
       color: isConnected ? "#22C55E" : "#EF4444",
-      sub: isConnected ? "Firebase connected" : "Connection lost",
+      sub: isConnected ? "New readings arrive" : "No new readings",
       info: ["health", "system health"],
     },
   ];

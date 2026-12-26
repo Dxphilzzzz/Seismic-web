@@ -1,0 +1,124 @@
+/* ==========================================================================
+   Notification centre (admin) — bell button + dropdown of sensor alerts.
+   The dropdown is always dark, matching the original design.
+   ========================================================================== */
+
+.notify {
+  position: relative;
+}
+
+.notify__btn {
+  position: relative;
+}
+
+.notify__count {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  min-width: 1.25rem;
+  padding: 0.125rem var(--sp-1-5);
+  border: 1px solid var(--bg-page);
+  border-radius: var(--r-full);
+  background: var(--c-red);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  color: #fff;
+}
+
+.notify__panel {
+  position: absolute;
+  top: 3rem;
+  right: 0;
+  z-index: 40;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: var(--sp-3);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--r-lg);
+  background: #131826;
+  color: #fff;
+  box-shadow: var(--shadow-xl);
+  animation: pop 150ms var(--ease) both;
+}
+
+.notify__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid rgb(255 255 255 / 0.05);
+}
+
+.notify__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.notify__summary {
+  font-size: var(--fs-xs);
+  color: #6b7280;
+}
+
+.notify__empty {
+  padding: var(--sp-4);
+  border: 1px solid rgb(255 255 255 / 0.05);
+  border-radius: var(--r-md);
+  background: rgb(31 41 55 / 0.4);
+  font-size: var(--fs-sm);
+  color: #6b7280;
+}
+
+.notify__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 20rem;
+  padding-right: var(--sp-1);
+  overflow-y: auto;
+}
+
+/* ---- Alert item ------------------------------------------------------------ */
+
+.notify-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--tone) 5%, transparent);
+}
+
+.notify-item[data-type="offline"] { --tone: var(--c-red); }
+.notify-item[data-type="recovered"] { --tone: var(--c-green); }
+
+.notify-item__icon {
+  margin-top: 0.125rem;
+  color: var(--tone);
+}
+
+.notify-item[data-type="offline"] .notify-item__icon--ok,
+.notify-item[data-type="recovered"] .notify-item__icon--alert {
+  display: none;
+}
+
+.notify-item__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notify-item__name {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notify-item__detail {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: #6b7280;
+}

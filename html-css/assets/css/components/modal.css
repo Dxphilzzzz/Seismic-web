@@ -1,0 +1,127 @@
+/* ==========================================================================
+   Admin modal — native <dialog> with two views (announcements / activities).
+   View switch: [data-view] on the dialog; edit mode: [data-editing].
+   ========================================================================== */
+
+.modal {
+  width: min(42rem, calc(100% - 2rem));
+  max-height: 85vh;
+  margin: auto;
+  padding: var(--sp-5);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-modal);
+  color: var(--text);
+  box-shadow: var(--shadow-xl);
+}
+
+.modal[open] {
+  animation: pop 200ms var(--ease) both;
+}
+
+.modal::backdrop {
+  background: rgb(2 6 23 / 0.7);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-5);
+}
+
+.modal__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.modal__section {
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+.modal__section-title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+/* Only the requested view is shown. */
+.modal[data-view="announcements"] [data-section="activities"],
+.modal[data-view="activities"] [data-section="announcements"] {
+  display: none;
+}
+
+/* Cancel only appears while editing. */
+.modal:not([data-editing]) [data-action="cancel-edit"] {
+  display: none;
+}
+
+/* ---- List items (announcements & activity log) ---------------------------- */
+
+.modal__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.modal__list--scroll {
+  max-height: 16rem;
+  padding-right: var(--sp-1);
+  overflow: auto;
+}
+
+.modal__divider {
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+
+.modal__divider .kicker {
+  margin-bottom: var(--sp-2);
+  letter-spacing: 0.05em;
+}
+
+.list-item {
+  padding: var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--bg-soft);
+  font-size: var(--fs-sm);
+}
+
+.list-item__title {
+  font-weight: 500;
+}
+
+.list-item__text {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.list-item__meta {
+  margin-top: var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+
+.list-item__actions {
+  display: flex;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.list-empty {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.list-empty--center {
+  padding-block: var(--sp-8);
+  text-align: center;
+}

@@ -1,0 +1,170 @@
+/* ==========================================================================
+   Card & panel — the surface every dashboard section sits on.
+   .card              base surface
+   .card--alt         alternate surface (slate in dark mode, like the original)
+   .panel__*          standard header: icon tile + title + subtitle + tools
+   ========================================================================== */
+
+.card {
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  animation: rise 500ms var(--ease) both;
+}
+
+@media (min-width: 640px) {
+  .card { padding: var(--sp-5); }
+}
+
+.card--alt {
+  background: var(--bg-surface-alt);
+}
+
+.card--flat {
+  border-radius: var(--r-lg);
+}
+
+/* ---- Panel header -------------------------------------------------------- */
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.panel__head--compact {
+  margin-bottom: var(--sp-3);
+}
+
+/* Stacks the tools under the title on small screens. */
+.panel__head--stack {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+@media (min-width: 768px) {
+  .panel__head--stack-md {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+@media (min-width: 1024px) {
+  .panel__head--stack-lg {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.panel__title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.panel__title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.panel__title--lg {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xl);
+}
+
+.panel__subtitle {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.panel__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+/* ---- Empty state ---------------------------------------------------------- */
+
+.empty-state {
+  padding: var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-subtle);
+  font-size: var(--fs-sm);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ---- Analytics metric tile ------------------------------------------------ */
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+@media (min-width: 1024px) {
+  .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1536px) {
+  .metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+.metric-tile {
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-subtle);
+  animation: pop 300ms var(--ease) both;
+}
+
+.metric-tile .icon-tile {
+  margin-bottom: var(--sp-2);
+}
+
+.metric-tile__label {
+  margin-bottom: var(--sp-1-5);
+  font-size: var(--fs-11);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.metric-tile__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tone);
+}
+
+.metric-tile__unit {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* Stagger entrance of sibling cards/tiles. */
+.metric-tile:nth-child(2) { animation-delay: 40ms; }
+.metric-tile:nth-child(3) { animation-delay: 80ms; }
+.metric-tile:nth-child(4) { animation-delay: 120ms; }
+.metric-tile:nth-child(5) { animation-delay: 160ms; }
+.metric-tile:nth-child(6) { animation-delay: 200ms; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: none; }
+}

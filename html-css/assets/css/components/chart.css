@@ -1,0 +1,225 @@
+/* ==========================================================================
+   Charts — styles for the SVG produced by js/charts/*. All colours come from
+   theme tokens, so charts re-theme instantly without being redrawn.
+   ========================================================================== */
+
+/* Fixed-height box the chart fills. */
+.chart-box {
+  position: relative;
+  height: 16rem;
+}
+
+.chart-box--sm { height: 14rem; }
+.chart-box--md { height: 15rem; }
+
+/* Absolutely positioned so the SVG can never feed back into the box size. */
+.chart__svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.chart__grid line {
+  stroke: var(--chart-grid);
+  stroke-dasharray: 3 3;
+}
+
+.chart__ticks text {
+  font-size: 10px;
+  fill: var(--chart-tick);
+}
+
+.chart-box--ticks-lg .chart__ticks text {
+  font-size: 12px;
+}
+
+.chart__line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart__dot {
+  fill: var(--tone);
+}
+
+.chart__bar {
+  fill: var(--c-bar);
+}
+
+.chart__cursor {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart__band {
+  fill: var(--chart-cursor);
+}
+
+.chart__active-dot {
+  stroke: var(--bg-raised);
+  stroke-width: 2;
+}
+
+.chart__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+/* ---- Tooltip -------------------------------------------------------------- */
+
+.chart__tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  min-width: 7rem;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--tooltip-border);
+  border-radius: var(--r-md);
+  background: var(--tooltip-bg);
+  font-size: var(--fs-xs);
+  color: var(--tooltip-text);
+  box-shadow: var(--shadow-xl);
+  pointer-events: none;
+}
+
+.tooltip__label {
+  margin-bottom: var(--sp-1);
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.tooltip__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--tone);
+}
+
+.tooltip__meta {
+  color: var(--text-muted);
+}
+
+.tooltip__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-family: var(--font-mono);
+  color: var(--tone);
+}
+
+/* ---- Legend --------------------------------------------------------------- */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.legend--center {
+  justify-content: center;
+  margin-top: var(--sp-2);
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.legend__swatch {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--r-full);
+  background: var(--tone);
+}
+
+.legend__swatch--line {
+  width: 0.875rem;
+  height: 2px;
+}
+
+/* ---- Live readout ("CURRENT 9.8123 m/s² ● WEAK") ------------------------- */
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  color: var(--tone);
+}
+
+.readout__label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.readout__value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout__unit {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.readout__status {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+/* ---- Segmented control (Day / Week / Monthly) ----------------------------- */
+
+.segmented {
+  display: inline-flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-control);
+}
+
+.segmented__btn {
+  padding: var(--sp-1) var(--sp-2-5);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-transform: capitalize;
+  color: var(--text-3);
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.segmented__btn:hover {
+  color: var(--text);
+}
+
+.segmented__btn[aria-pressed="true"] {
+  background: var(--bg-raised);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}

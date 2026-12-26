@@ -50,6 +50,7 @@ export function useSeismicData() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+  const [serverOffset, setServerOffset] = useState(0);
 
   useEffect(() => {
     if (!db) {
@@ -71,6 +72,10 @@ export function useSeismicData() {
 
     const unsubConnected = onValue(connectedRef, (snapshot) => {
       setIsConnected(Boolean(snapshot.val()));
+    });
+
+    const unsubOffset = onValue(ref(db, ".info/serverTimeOffset"), (snapshot) => {
+      setServerOffset(Number(snapshot.val()) || 0);
     });
 
     const unsubReadings = onValue(
@@ -102,6 +107,7 @@ export function useSeismicData() {
       off(connectedRef);
       off(readingsRef);
       unsubConnected();
+      unsubOffset();
       unsubReadings();
     };
   }, []);
@@ -130,7 +136,9 @@ export function useSeismicData() {
     liveData,
     history,
     chartData,
+    /** This browser is connected to Firebase. For LIVE / OFFLINE use useLiveStatus. */
     isConnected,
+    serverOffset,
     isLoading,
     error,
     lastUpdate,

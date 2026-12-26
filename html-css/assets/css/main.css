@@ -1,0 +1,46 @@
+/* ==========================================================================
+   Seismic Monitoring Dashboard — stylesheet entry point
+   --------------------------------------------------------------------------
+   Layered from most generic to most specific (ITCSS-style):
+     1. base        tokens, reset, typography, icons
+     2. layout      page shell, header, sidebar, grids
+     3. components  self-contained UI blocks (one file per block)
+     4. pages       page-specific overrides
+     5. utilities   single-purpose helpers & state → tone mappings (last wins)
+
+   For production, concatenate these into one file to avoid the @import
+   waterfall (e.g. `npx lightningcss --bundle main.css -o app.min.css`).
+   ========================================================================== */
+
+/* 1. Base */
+@import url("base/tokens.css");
+@import url("base/reset.css");
+@import url("base/typography.css");
+@import url("base/icons.css");
+
+/* 2. Layout */
+@import url("layout/app-shell.css");
+@import url("layout/header.css");
+@import url("layout/sidebar.css");
+@import url("layout/grid.css");
+
+/* 3. Components */
+@import url("components/button.css");
+@import url("components/badge.css");
+@import url("components/card.css");
+@import url("components/form.css");
+@import url("components/kpi.css");
+@import url("components/chart.css");
+@import url("components/table.css");
+@import url("components/sensor.css");
+@import url("components/notification.css");
+@import url("components/toast.css");
+@import url("components/modal.css");
+@import url("components/banner.css");
+@import url("components/loader.css");
+
+/* 4. Pages */
+@import url("pages/login.css");
+
+/* 5. Utilities (must stay last) */
+@import url("utilities.css");

@@ -1,0 +1,89 @@
+/* ==========================================================================
+   Banners — public announcement banner and Firebase error banner.
+   ========================================================================== */
+
+.announcement-wrap {
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: var(--sp-4) var(--sp-4) 0;
+}
+
+@media (min-width: 768px) {
+  .announcement-wrap { padding-inline: var(--sp-6); }
+}
+
+@media (min-width: 1024px) {
+  .announcement-wrap { padding-inline: var(--sp-8); }
+}
+
+.announcement {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  /* Readable in both themes: tone blended toward the body text colour. */
+  color: color-mix(in srgb, var(--tone) 45%, var(--text));
+  animation: rise 400ms var(--ease) both;
+}
+
+.announcement[data-tone="info"] { --tone: var(--c-indigo); }
+.announcement[data-tone="maintenance"] { --tone: var(--c-sky-light); }
+.announcement[data-tone="warning"] { --tone: var(--c-amber); }
+
+.announcement__icon {
+  display: none;
+  margin-top: 0.125rem;
+  color: var(--tone);
+}
+
+.announcement[data-tone="info"] .announcement__icon--info,
+.announcement[data-tone="maintenance"] .announcement__icon--maintenance,
+.announcement[data-tone="warning"] .announcement__icon--warning {
+  display: inline-flex;
+}
+
+.announcement__title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.announcement__message {
+  margin-top: 0.125rem;
+  font-size: var(--fs-sm);
+  opacity: 0.9;
+}
+
+/* ---- Error banner ---------------------------------------------------------- */
+
+.error-banner {
+  --tone: var(--c-red);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid rgb(239 68 68 / 0.3);
+  border-radius: var(--r-lg);
+  background: rgb(239 68 68 / 0.1);
+  color: var(--tone);
+}
+
+.error-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.error-banner__title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.error-banner__message {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}

@@ -1,0 +1,115 @@
+/* ==========================================================================
+   KPI cards — the metric strip at the top of the dashboard.
+   Colour comes from --tone (fixed .tone-* class or live [data-status]).
+   ========================================================================== */
+
+.kpi-grid {
+  --kpi-cols: 4;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+
+@media (min-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .kpi-grid { grid-template-columns: repeat(var(--kpi-cols), minmax(0, 1fr)); }
+  .kpi-grid--6 { --kpi-cols: 3; }
+}
+
+@media (min-width: 1536px) {
+  .kpi-grid--6 { --kpi-cols: 6; }
+}
+
+.kpi {
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-4);
+  transition: box-shadow var(--dur) var(--ease);
+}
+
+.kpi:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* Soft corner glow in the card's tone. */
+.kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at top right, var(--tone), transparent 70%);
+  opacity: 0.05;
+  pointer-events: none;
+}
+
+.kpi > * {
+  position: relative;
+}
+
+.kpi:nth-child(2) { animation-delay: 50ms; }
+.kpi:nth-child(3) { animation-delay: 100ms; }
+.kpi:nth-child(4) { animation-delay: 150ms; }
+.kpi:nth-child(5) { animation-delay: 200ms; }
+.kpi:nth-child(6) { animation-delay: 250ms; }
+
+.kpi__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-2-5);
+}
+
+.kpi__label {
+  margin-bottom: var(--sp-1-5);
+  overflow: hidden;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.kpi__value {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--tone);
+}
+
+.kpi__sub {
+  margin-top: var(--sp-1);
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+/* Intensity card renders its value as a badge once a status is known… */
+.kpi--badge[data-status] .kpi__value {
+  display: inline-flex;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  font-size: var(--fs-sm);
+}
+
+/* …and pulses red while the reading is STRONG. */
+.kpi--badge[data-status="STRONG"] {
+  animation: alert-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.4); }
+  50% { box-shadow: 0 0 0 12px rgb(239 68 68 / 0); }
+}

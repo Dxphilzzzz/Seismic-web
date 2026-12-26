@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { LangProvider } from "@/i18n/LangContext";
 import { BantaySprite } from "@/components/help/Bantay";
 import { HelpDialog } from "@/components/help/HelpDialog";
+import { ServiceWorker } from "@/components/ServiceWorker";
 
 export const metadata: Metadata = {
   title: "Seismic Monitoring Dashboard",
@@ -25,6 +26,7 @@ export default function RootLayout({
     <html lang="en" className="dark">
       <body>
         <BantaySprite />
+        <ServiceWorker />
         <LangProvider>
           {children}
           <HelpDialog />

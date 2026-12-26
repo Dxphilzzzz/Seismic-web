@@ -21,6 +21,7 @@ import {
   YAxis,
 } from "recharts";
 import { useSeismicData } from "@/hooks/useSeismicData";
+import { useLiveStatus } from "@/hooks/useLiveStatus";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useEvents } from "@/hooks/useEvents";
 import { QuakeAlert } from "@/components/dashboard/QuakeAlert";
@@ -35,6 +36,7 @@ import { EventTable } from "@/components/dashboard/EventTable";
 import { AnalyticsPanel } from "@/components/dashboard/AnalyticsPanel";
 import { LoadingScreen } from "@/components/dashboard/LoadingScreen";
 import { ErrorBanner } from "@/components/dashboard/ErrorBanner";
+import { OfflineBanner, OfflineScreen } from "@/components/dashboard/OfflineScreen";
 import { SensorStatusPanel } from "@/components/dashboard/SensorStatusPanel";
 import { AdminToasts } from "@/components/dashboard/AdminToasts";
 import { AnnouncementBanner } from "@/components/dashboard/AnnouncementBanner";
@@ -81,8 +83,25 @@ export default function Dashboard({
     isLoading,
     error,
     lastUpdate,
+    serverOffset,
   } = useSeismicData();
   const { events } = useEvents();
+  const { status, checking, retry } = useLiveStatus({
+    isConnected,
+    isLoading,
+    error,
+    newest: liveData?.timestamp ?? null,
+    serverOffset,
+  });
+  const isLive = status === "live";
+  const problem = status === "live" || status === "connecting" ? null : status;
+  // An old reading is not "now": the live values show "-" while offline.
+  const current = isLive ? liveData : null;
+  // Public page: the offline screen replaces the dashboard, unless the person
+  // asks for the past records. It comes back for the next outage.
+  const [showPast, setShowPast] = useState(false);
+  if (isLive && showPast) setShowPast(false);
+  const showScreen = problem !== null && role === "public" && !showPast;
   const {
     announcements,
     activities,
@@ -168,7 +187,7 @@ export default function Dashboard({
     exportCSV(history, { isoTime: true });
   };
 
-  if (isLoading) return <LoadingScreen />;
+  if (status === "connecting") return <LoadingScreen />;
 
   return (
     <main
@@ -256,12 +275,13 @@ export default function Dashboard({
         )}
 
         <div className="flex-1">
-          {error && <ErrorBanner error={error} />}
+          {error && role === "admin" && <ErrorBanner error={error} />}
 
-          <QuakeAlert history={history} />
+          {/* Always mounted: an open alarm must survive a lost connection. */}
+          <QuakeAlert history={history} offline={problem !== null} />
 
           <Header
-            isConnected={isConnected}
+            isConnected={isLive}
             lastUpdate={lastUpdate}
             role={role}
             user={user}
@@ -311,7 +331,38 @@ export default function Dashboard({
             />
           )}
 
+          {showScreen && (
+            <div className="p-4 md:p-6 lg:p-8">
+              <OfflineScreen
+                problem={problem}
+                lastReading={lastUpdate}
+                checking={checking}
+                onRetry={retry}
+                isDarkMode={isDarkMode}
+                onShowPast={
+                  history.length || events.length
+                    ? () => setShowPast(true)
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
+          {!showScreen && (
           <div className="mx-auto max-w-[1440px] space-y-4 p-4 md:p-6 lg:p-8">
+            {problem && (
+              <OfflineBanner
+                problem={problem}
+                lastReading={lastUpdate}
+                checking={checking}
+                onRetry={retry}
+                isDarkMode={isDarkMode}
+                onBack={
+                  role === "public" ? () => setShowPast(false) : undefined
+                }
+              />
+            )}
+
             <div className="flex justify-end">
               <label
                 className={cn(
@@ -343,18 +394,18 @@ export default function Dashboard({
             </div>
 
             <StatusHero
-              liveData={liveData}
+              liveData={current}
               history={history}
-              isConnected={isConnected}
+              isConnected={isLive}
               isLoading={isLoading}
             />
 
             <KPICards
               role={role}
-              liveData={liveData}
+              liveData={current}
               history={history}
               events={events}
-              isConnected={isConnected}
+              isConnected={isLive}
               isLoading={isLoading}
               isDarkMode={isDarkMode}
             />
@@ -488,7 +539,7 @@ export default function Dashboard({
                       <InfoButton term="total" label="total acceleration" />
                     </p>
                     <p className="mt-1 font-mono text-2xl font-bold">
-                      {liveData ? liveData.magnitude.toFixed(3) : "-"}
+                      {current ? current.magnitude.toFixed(3) : "-"}
                     </p>
                   </div>
                   <div>
@@ -496,10 +547,10 @@ export default function Dashboard({
                     <p
                       className={cn(
                         "mt-1 text-lg font-semibold",
-                        isConnected ? "text-emerald-500" : "text-red-500",
+                        isLive ? "text-emerald-500" : "text-red-500",
                       )}
                     >
-                      {isConnected ? "Live" : "Offline"}
+                      {isLive ? "Live" : "Offline"}
                     </p>
                   </div>
                   <div>
@@ -515,7 +566,7 @@ export default function Dashboard({
 
             <Seismograph
               history={history}
-              live={liveData}
+              live={current}
               isDarkMode={isDarkMode}
             />
 
@@ -550,6 +601,7 @@ export default function Dashboard({
               Capstone Research Project
             </footer>
           </div>
+          )}
         </div>
       </div>
     </main>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No internet connection</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f2fb; color: #2b2d42; font: 17px/1.55 ui-rounded, system-ui, sans-serif; }
+  main { box-sizing: border-box; width: min(34rem, 100% - 2rem); margin: 1rem; padding: 1.75rem 1.25rem; border: 1px solid #ece6f7; border-radius: 1.375rem; background: #fff; text-align: center; }
+  svg { width: 4.5rem; height: 4.5rem; color: #6d5ae6; }
+  h1 { margin: .5rem 0; font-size: 1.6rem; line-height: 1.2; }
+  .safe { padding: .75rem 1rem; border: 1px solid #f59e0b; border-radius: .75rem; background: #fef3c7; color: #3b2600; font-weight: 600; }
+  button { width: 100%; min-height: 3rem; border: 0; border-radius: .75rem; background: #6d5ae6; color: #fff; font: inherit; font-weight: 700; }
+  a { color: #5b48d6; font-weight: 700; }
+  small { color: #646880; }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.7 5M2 2l20 20"/></svg>
+  <h1 data-t="title"></h1>
+  <p data-t="text"></p>
+  <p class="safe" data-t="safety"></p>
+  <p><span data-t="local"></span> <a href="http://10.0.0.1/">http://10.0.0.1</a></p>
+  <button type="button" data-t="again" onclick="location.reload()"></button>
+  <p><small data-t="retry"></small></p>
+</main>
+<script>
+  // Same words as src/i18n/webTexts.ts (offline.*).
+  var TEXT = {
+    en: {
+      title: "No internet connection",
+      text: "Your device has no internet. This page cannot get new readings. Check your Wi-Fi or mobile data.",
+      safety: "This page cannot warn you about an earthquake now. If you feel shaking: DROP, COVER and HOLD ON.",
+      local: "Are you on the Wi-Fi of the sensor? Open its local page:",
+      again: "Try again",
+      retry: "The page tries again automatically."
+    },
+    ceb: {
+      title: "Walay koneksyon sa internet",
+      text: "Walay internet ang imong device. Dili makakuha og bag-ong reading kini nga page. Susiha ang imong Wi-Fi o mobile data.",
+      safety: "Dili makapasidaan kini nga page kung naay linog karon. Kung makabati ka og pag-uyog: DROP, COVER and HOLD ON.",
+      local: "Naka-konektar ka ba sa Wi-Fi sa sensor? Ablihi ang lokal nga page niini:",
+      again: "Sulayi pag-usab",
+      retry: "Mosulay pag-usab ang page sa kaugalingon."
+    },
+    fil: {
+      title: "Walang koneksyon sa internet",
+      text: "Walang internet ang iyong device. Hindi makakuha ng bagong reading ang page na ito. Tingnan ang iyong Wi-Fi o mobile data.",
+      safety: "Hindi makapagbibigay ng babala sa lindol ang page na ito ngayon. Kung may maramdaman kang pagyanig: DROP, COVER and HOLD ON.",
+      local: "Nakakonekta ka ba sa Wi-Fi ng sensor? Buksan ang lokal na page nito:",
+      again: "Subukan ulit",
+      retry: "Kusang susubok ulit ang page."
+    }
+  };
+  var lang = "en";
+  try { lang = localStorage.getItem("seismic-lang") || "en"; } catch (e) {}
+  var text = TEXT[lang] || TEXT.en;
+  document.documentElement.lang = TEXT[lang] ? lang : "en";
+  document.title = text.title;
+  document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = text[el.dataset.t]; });
+  addEventListener("online", function () { location.reload(); });
+  // Reload only when the site answers again.
+  setInterval(function () {
+    fetch("/?probe=" + Date.now(), { method: "HEAD", cache: "no-store" }).then(function () { location.reload(); }, function () {});
+  }, 10000);
+</script>
+</body>
+</html>

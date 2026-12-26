@@ -33,6 +33,9 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 - When the node's Help texts change, regenerate `src/i18n/glossaryData.ts` / `i18nData.ts` / `bantaySprite.ts` from `SIM/web/ui` (a Node `vm` script reading `glossary.js`, `i18n.js`, `Mascot.js`, `index.html`; see `webapp.md`) and keep `webTexts.ts`' exact-sentence swaps matching.
 - Until the node sends `pga` (rules publish + `send_pga_events: true`, see the contract), the "Right now" card says "Waiting for intensity data" and the intensity panels wait.
 
+## LIVE / OFFLINE (2026-12-26)
+- `src/hooks/useLiveStatus.ts` decides LIVE / OFFLINE and names the broken part (internet / server / sensor); `OfflineScreen.tsx` shows it, `public/offline.html` (via `public/sw.js`) when the site cannot load at all. Before this, LIVE only meant "browser connected to Firebase", also with the node off. Details in `webapp.md` §8.
+
 ## Rules for working in this repo
 - **Don't change the reading/sensor schema or the 10.5 / 12 thresholds here alone.** It's a coordinated change: rules + mobile model + web types + node uplink (see the contract).
 - The user may have uncommitted work. Don't revert or overwrite it.

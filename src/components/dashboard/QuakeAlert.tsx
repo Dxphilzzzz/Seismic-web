@@ -64,7 +64,8 @@ function soundAllowed() {
   }
 }
 
-export function QuakeAlert({ history }: { history: SeismicHistoryEntry[] }) {
+/** `offline`: no start screen then, it would cover the offline message (any tap still unlocks the sound). */
+export function QuakeAlert({ history, offline = false }: { history: SeismicHistoryEntry[]; offline?: boolean }) {
   const { lang, t } = useLang();
   const [alarm, setAlarm] = useState<Shown | null>(null);
   const [notice, setNotice] = useState<Shown | null>(null);
@@ -126,8 +127,8 @@ export function QuakeAlert({ history }: { history: SeismicHistoryEntry[] }) {
   }, [setUnlocked]);
 
   useEffect(() => {
-    if (gate) startRef.current?.focus();
-  }, [gate]);
+    if (gate && !offline) startRef.current?.focus();
+  }, [gate, offline]);
 
   // Unlock audio on the first real user gesture (keeps listening for a pending alarm).
   useEffect(() => {
@@ -253,7 +254,7 @@ export function QuakeAlert({ history }: { history: SeismicHistoryEntry[] }) {
         </div>
       )}
 
-      {gate && !alarm && (
+      {gate && !alarm && !offline && (
         <div
           role="dialog"
           aria-modal="true"
