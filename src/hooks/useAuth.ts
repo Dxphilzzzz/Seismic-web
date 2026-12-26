@@ -16,6 +16,21 @@ import { auth } from "@/lib/firebase";
 
 export class AdminAuthError extends Error {}
 
+// Short usernames for the login page, as on the node's own admin page. Each one
+// stands for a Firebase account. NEVER put a password here: this code is public,
+// and Firebase checks the password.
+const USERNAMES: Record<string, string> = {
+  sim: "admin@seismic.app",
+};
+
+/** "SIM" (any case) or a full email address → the Firebase email, else null. */
+function toEmail(login: string): string | null {
+  const name = login.trim();
+  return name.includes("@") ? name : (USERNAMES[name.toLowerCase()] ?? null);
+}
+
+const WRONG_LOGIN = "Wrong username or password.";
+
 async function isAdmin(user: User, forceRefresh = false): Promise<boolean> {
   const token = await user.getIdTokenResult(forceRefresh);
   return token.claims.admin === true;
@@ -29,7 +44,7 @@ function describeSignInError(error: unknown): string {
       case "auth/invalid-email":
       case "auth/user-not-found":
       case "auth/wrong-password":
-        return "Invalid admin credentials. Check the email and password.";
+        return WRONG_LOGIN;
       case "auth/user-disabled":
         return "This account has been disabled.";
       case "auth/too-many-requests":
@@ -75,14 +90,17 @@ export function useAuth() {
   return {
     user,
     isAuthLoading,
-    signIn: async (email: string, password: string) => {
+    /** `login`: a username from USERNAMES, or an admin's email. */
+    signIn: async (login: string, password: string) => {
       if (!auth) {
         throw new AdminAuthError("Firebase is not configured for this site.");
       }
+      const email = toEmail(login);
+      if (!email) throw new AdminAuthError(WRONG_LOGIN);
       try {
         const credential = await signInWithEmailAndPassword(
           auth,
-          email.trim(),
+          email,
           password,
         );
         if (!(await isAdmin(credential.user, true))) {

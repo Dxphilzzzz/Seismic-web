@@ -6,25 +6,22 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
+  Eye,
+  EyeOff,
   Gauge,
   Lock,
-  Mail,
   ShieldCheck,
+  User,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { LoadingScreen } from "@/components/dashboard/LoadingScreen";
 
-const stats = [
-  { label: "Live events", value: "128" },
-  { label: "Avg magnitude", value: "4.82" },
-  { label: "Sensor health", value: "99.2%" },
-];
-
 export default function AdminLoginPage() {
   const router = useRouter();
   const { user, isAuthLoading, signIn } = useAuth();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,10 +32,11 @@ export default function AdminLoginPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setShowPassword(false);
     setSubmitting(true);
 
     try {
-      await signIn(email, password);
+      await signIn(username, password);
       router.replace("/admin");
     } catch (signInError) {
       setError(
@@ -82,21 +80,6 @@ export default function AdminLoginPage() {
             </p>
           </div>
 
-          <div className="relative z-10 grid gap-4 sm:grid-cols-3">
-            {stats.map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-xl border border-slate-200 bg-white/75 p-4 shadow-sm backdrop-blur-sm"
-              >
-                <p className="text-xs uppercase tracking-[0.22em] text-slate-500">
-                  {stat.label}
-                </p>
-                <p className="mt-3 font-mono text-2xl font-bold text-slate-900">
-                  {stat.value}
-                </p>
-              </div>
-            ))}
-          </div>
         </section>
 
         <section className="flex items-center justify-center bg-slate-50 p-6 sm:p-8">
@@ -127,36 +110,60 @@ export default function AdminLoginPage() {
 
             <div className="space-y-5">
               <div>
-                <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500">
-                  Email
+                <label
+                  htmlFor="admin-username"
+                  className="mb-2 block text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500"
+                >
+                  Username
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                  <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                   <input
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    id="admin-username"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-accent-blue/50"
-                    placeholder="admin@example.com"
+                    placeholder="Username"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500">
+                <label
+                  htmlFor="admin-password"
+                  className="mb-2 block text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500"
+                >
                   Password
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                   <input
-                    type="password"
+                    id="admin-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-accent-blue/50"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-12 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-accent-blue/50"
                     placeholder="Password"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((shown) => !shown)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-gray-500 hover:text-slate-900"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
               </div>
             </div>

@@ -314,14 +314,14 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **`useSensors()`**: see §7.5. Returns `{ sensors, now, error }`. Sensors sorted by name.
 - **`useAdminAlerts(sensors, user)`**: see §7.5. Returns `{ alerts, toasts, dismissToast }`. Does nothing if there is no user or no db.
 - **`useAnnouncements()`**: returns `{ announcements (newest first, ≤20), activities (newest first, ≤50), createAnnouncement, updateAnnouncement, removeAnnouncement }`. Write functions throw if `db` is null and use `Promise.all` for announcement + log writes.
-- **`useAuth()`**: **Firebase Auth** (switched from the old hard-coded test login on 2026-12-14). `signIn` = `signInWithEmailAndPassword`, then requires the custom claim `admin: true` (fresh ID token); a non-admin account is signed out with "This account is not an administrator." `onAuthStateChanged` restores the session and drops non-admins. `logOut` = `signOut`. Admin accounts are created with `Seismic_App/tools/admin_bootstrap` (`npm run bootstrap`); the database rules check the same claim.
+- **`useAuth()`**: **Firebase Auth** (switched from the old hard-coded test login on 2026-12-14). `signIn(login, password)`: `login` is a username from `USERNAMES` (**SIM** → `admin@seismic.app`, 2026-12-26) or an email; `signInWithEmailAndPassword`, then requires the custom claim `admin: true` (fresh ID token); a non-admin account is signed out with "This account is not an administrator." `onAuthStateChanged` restores the session and drops non-admins. `logOut` = `signOut`. Admin accounts are created with `Seismic_App/tools/admin_bootstrap` (`npm run bootstrap`); the database rules check the same claim.
 - **`useClock()`**: `{ time: "HH:mm:ss", date: "EEEE, MMMM dd, yyyy" }`, ticking every 1s.
 
 ### Pages
 - **`app/layout.tsx`**: metadata (title "Seismic Monitoring Dashboard"), `<html class="dark">`, global CSS, sonner `<Toaster position="top-right">`.
 - **`app/page.tsx`**: `<Dashboard />`.
 - **`app/admin/page.tsx`**: auth guard and wiring of `useSensors` + `useAdminAlerts` into the Dashboard props (see §7.3).
-- **`app/admin/login/page.tsx`**: split layout with marketing panel (static fake stats: "128", "4.82", "99.2%") and a form. It shows the test credentials hint, calls `signIn`, and on success goes to `router.replace("/admin")`. Includes a back link to `/`.
+- **`app/admin/login/page.tsx`**: split layout with a text panel and a username + password form (show/hide button; the made-up stats were removed 2026-12-26). It calls `signIn`, and on success goes to `router.replace("/admin")`. Includes a back link to `/`.
 
 ### Dashboard components
 - **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `selectedAddress`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting the node's detected **events** by start) and `downloadHistory()` = `exportCSV(history, {isoTime: true})` for the Header's Download button. Mounts `<QuakeAlert history>` on both pages. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
@@ -374,7 +374,7 @@ Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic
 
 ## 10. Known quirks, gaps and TODOs (useful when changing the code)
 
-1. **Auth is fake.** `useAuth` uses localStorage and hard-coded credentials. `firebase/auth` is initialized but unused. Anyone can set the localStorage key. Real protection must come from Firebase RTDB security rules or from switching to `signInWithEmailAndPassword`.
+1. **Auth is Firebase Auth** (since 2026-12-14): the `admin` claim is checked here and by the database rules. Never add a hard-coded password.
 2. **Alerts are generated client-side** in the admin's browser (see §7.5). They are missed when no admin is online and duplicated when several admins are online. A Cloud Function would be the robust alternative.
 3. **Address selector** (Banaybanay / Lupon / Mati) in `Dashboard.tsx` is UI only. `selectedAddress` is not used to filter readings or sensors, and readings have no location field.
 4. **`<html class="dark">` is always set** in `layout.tsx`, so any Tailwind `dark:` classes (e.g. the trend period toggle) always apply, while the rest of the UI themes via the `isDarkMode` prop (default light). Theming is inconsistent.
@@ -384,7 +384,7 @@ Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic
 8. "Peak Intensity" and the PGA analytics are over the loaded history only (≤ 500 readings ≈ 16 min), as the subtitle says ("since HH:MM:SS").
 9. `sensor.online` from the DB is ignored. Status is purely `lastSeen` within 60s, so device clocks must be synced (NTP) or sensors will appear offline.
 10. Announcements have an `active` flag but no UI to deactivate. The only options are delete or edit.
-11. The login page side panel shows hard-coded demo stats, not live data.
+11. The admin password is never in this repo (it is public). Set it with `npm run bootstrap -- --set-password` in `Seismic_App/tools/admin_bootstrap`; the mobile admin login uses the same account.
 12. README is partly outdated (says Next 15, Vercel, and an older file tree).
 
 ---
