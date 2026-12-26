@@ -278,7 +278,7 @@ export default function Dashboard({
           {error && role === "admin" && <ErrorBanner error={error} />}
 
           {/* Always mounted: an open alarm must survive a lost connection. */}
-          <QuakeAlert history={history} offline={problem !== null} />
+          <QuakeAlert history={history} serverOffset={serverOffset} offline={problem !== null} />
 
           <Header
             isConnected={isLive}

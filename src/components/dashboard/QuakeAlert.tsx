@@ -64,8 +64,15 @@ function soundAllowed() {
   }
 }
 
+interface Props {
+  history: SeismicHistoryEntry[];
+  /** Firebase server time − this device's clock, in ms. */
+  serverOffset: number;
+  offline?: boolean;
+}
+
 /** `offline`: no start screen then, it would cover the offline message (any tap still unlocks the sound). */
-export function QuakeAlert({ history, offline = false }: { history: SeismicHistoryEntry[]; offline?: boolean }) {
+export function QuakeAlert({ history, serverOffset, offline = false }: Props) {
   const { lang, t } = useLang();
   const [alarm, setAlarm] = useState<Shown | null>(null);
   const [notice, setNotice] = useState<Shown | null>(null);
@@ -179,7 +186,9 @@ export function QuakeAlert({ history, offline = false }: { history: SeismicHisto
     const previous = newestRef.current;
     newestRef.current = Math.max(previous ?? 0, newest.timestamp);
     if (previous === null || newest.timestamp <= previous) return;
-    if (Date.now() - newest.timestamp > MAX_AGE_MS) return;
+    // Age by the SERVER's clock: a wrong device clock must not silence the alarm
+    // (clock fast) or sound it for an old backlog (clock slow).
+    if (Date.now() + serverOffset - newest.timestamp > MAX_AGE_MS) return;
 
     const { level, peak } = sustained(history);
     if (!level || !peak) return;
@@ -212,7 +221,7 @@ export function QuakeAlert({ history, offline = false }: { history: SeismicHisto
       window.clearTimeout(noticeTimer.current);
       noticeTimer.current = window.setTimeout(() => setNotice(null), NOTICE_CLOSE_MS);
     }
-  }, [history, play, close]);
+  }, [history, serverOffset, play, close]);
 
   useEffect(() => {
     if (alarm) buttonRef.current?.focus();
