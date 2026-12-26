@@ -95,6 +95,7 @@ Seismic-web/
     │   ├── useAuth.ts          # FAKE/test auth using localStorage (no Firebase Auth)
     │   └── useClock.ts         # Ticking local time/date strings
     ├── lib/
+    │   ├── wave.ts             # Decodes /wave records (live waveform)
     │   └── firebase.ts         # Initializes Firebase app/db/auth from env vars (null if not configured)
     ├── types/
     │   └── index.ts            # All shared TypeScript interfaces
@@ -295,7 +296,7 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - `SensorNode` {id, name, lastSeen, online, batteryVoltage, solarVoltage, firmware}; `SensorWithState` adds {computedOnline, unreachable, ageMs}.
 - `AlertEvent` {id, sensorId, sensorName?, type offline|recovered, timestamp}.
 - `AdminToast` {id, sensorId, message, type, timestamp}.
-- `AnnouncementTone` = info|maintenance|warning; `Announcement` {id, title, message, tone, active, createdAt, createdBy}.
+- `AnnouncementTone` = info|maintenance|warning; `Announcement` {id, title, message, tone, active, createdAt, updatedAt} (normalized by `lib/announcements.ts`; stored format in the contract).
 - `ActivityLogEntry` {id, type, message, timestamp, actor}.
 
 ### `src/utils/index.ts`
@@ -313,7 +314,7 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **`useEvents()`**: `/events` (`NEXT_PUBLIC_FIREBASE_EVENTS_PATH`, default `/events`), `orderByKey().limitToLast(500)`, newest first. Returns `{ events, available }`; a refused read (rules not published yet) gives an empty list, no error banner.
 - **`useSensors()`**: see §7.5. Returns `{ sensors, now, error }`. Sensors sorted by name.
 - **`useAdminAlerts(sensors, user)`**: see §7.5. Returns `{ alerts, toasts, dismissToast }`. Does nothing if there is no user or no db.
-- **`useAnnouncements()`**: returns `{ announcements (newest first, ≤20), activities (newest first, ≤50), createAnnouncement, updateAnnouncement, removeAnnouncement }`. Write functions throw if `db` is null and use `Promise.all` for announcement + log writes.
+- **`useAnnouncements()`**: returns `{ announcements (newest first, ≤20), activities (newest first, ≤50), saveAnnouncement, removeAnnouncement }` (one atomic update incl. both logs, 2026-12-26). Write functions throw if `db` is null and use `Promise.all` for announcement + log writes.
 - **`useAuth()`**: **Firebase Auth** (switched from the old hard-coded test login on 2026-12-14). `signIn(login, password)`: `login` is a username from `USERNAMES` (**SIM** → `admin@seismic.app`, 2026-12-26) or an email; `signInWithEmailAndPassword`, then requires the custom claim `admin: true` (fresh ID token); a non-admin account is signed out with "This account is not an administrator." `onAuthStateChanged` restores the session and drops non-admins. `logOut` = `signOut`. Admin accounts are created with `Seismic_App/tools/admin_bootstrap` (`npm run bootstrap`); the database rules check the same claim.
 - **`useClock()`**: `{ time: "HH:mm:ss", date: "EEEE, MMMM dd, yyyy" }`, ticking every 1s.
 
@@ -332,7 +333,7 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **`SensorStatusPanel.tsx`**: grid of sensor cards with ONLINE/UNREACHABLE, "Last seen X ago", battery V, solar V, firmware. Empty state: "No registered sensor nodes found in /sensors."
 - **`NotificationCenter.tsx`**: bell button with red count of unreachable sensors and a dropdown list of `alerts`.
 - **`AdminToasts.tsx`**: fixed bottom-left stack of offline (red) / recovered (green) toasts with a dismiss X. They do not auto-dismiss.
-- **`AdminAnnouncements.tsx`**: modal dialog with two views. **announcements**: form (title ≤80, message ≤280, tone select) for publish or edit, plus a list with Edit/Delete. **activities**: list of activity log entries. Shows an error string if a Firebase write fails.
+- **`AdminAnnouncements.tsx`**: modal dialog with two views. **announcements**: form (title ≤120, message ≤2000, tone select, "Visible to the public") for publish or edit, plus a list with Edit/Delete. **activities**: list of activity log entries. Shows an error string if a Firebase write fails.
 - **`AnnouncementBanner.tsx`**: first `active` announcement, icon/color by tone (warning = amber, maintenance = sky, info = indigo).
 - **`AnalyticsPanel.tsx`**: six tiles from `computeAnalytics(history, events)`: Average/Peak/Lowest PGA (gal), Daily Event Count, Events Per Hour, Most Frequent Intensity (PEIS).
 - **`EventTable.tsx`**: the node's **detected events** (`useEvents`), columns Started, Intensity (PEIS), PGA (gal), Duration, Total (m/s²), X, Y, Z. Search (PEIS, name, total, time), filter by PEIS group (I–III / IV–V / VI+), sort on any column (default start desc), 10 rows per page, CSV/Excel export of the **filtered** set. The 500 Hz waveform files stay on the node.
@@ -349,7 +350,7 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **Pastel light theme**: lavender page `#f5f2fb`, white cards with `#ece6f7` borders, periwinkle accent `#6d5ae6`, rounder cards; `tailwind.config.ts` tints `slate-50/100/200`. Dark mode and the status colours (green/yellow/red) are unchanged.
 
 ### Chart components
-- **`Seismograph.tsx`**: since 2026-12-14 the same display as the node's offline dashboard (`SIM/web/ui/assets/js/charts/TraceChart.js` + `views/SeismographView.js`), drawn on a `<canvas>`: Show **Combined (default)** = |a| of X/Y/Z drawn as a solid band from −peak to +peak per pixel column, centred like the axis traces / All 3 (X, Y, Z): stacked traces labelled simply Z (Vertical), Y, X (Horizontal) / Z only (network codes removed 2026-12-16, as on the node); each centred and auto-scaled with its ±gal scale, dashed time lines, a min/max envelope per pixel. Controls: time window 1/2/5/10 min (default 5), **Pause / Back to live** (replaced Freeze, 2026-12-18). **Interactive (2026-12-18, expert request, as on the node):** drag sideways to look back, pinch / Ctrl+wheel to zoom (20 s, about 10 readings, up to the window), tap or hover for a cursor with the time and each trace's gal value, double-tap / Back to live / Esc for live; arrows and +/- when focused; `touch-action: pan-y` keeps page scrolling; each trace scales to the readings on screen. Readout = the newest PGA (gal) + PEIS; legend PEIS I–III / IV–V / VI+, traces turn yellow/red at PEIS IV–V / VI+. Input is `history` (the last 500 readings ≈ 16 min), gravity removed by subtracting each axis' mean over the window; the right edge is the newest reading, not `Date.now()`. A gap > 7 s breaks the line; "No new data from the sensor" after 15 s.
+- **`Seismograph.tsx`**: since 2026-12-14 the same display as the node's offline dashboard (`SIM/web/ui/assets/js/charts/TraceChart.js` + `views/SeismographView.js`), drawn on a `<canvas>`: Show **Combined (default)** = |a| of X/Y/Z drawn as a solid band from −peak to +peak per pixel column, centred like the axis traces / All 3 (X, Y, Z): stacked traces labelled simply Z (Vertical), Y, X (Horizontal) / Z only (network codes removed 2026-12-16, as on the node); each centred and auto-scaled with its ±gal scale, dashed time lines, a min/max envelope per pixel. Controls: time window 1/2/5/10 min (default 5), **Pause / Back to live** (replaced Freeze, 2026-12-18). **Interactive (2026-12-18, expert request, as on the node):** drag sideways to look back, pinch / Ctrl+wheel to zoom (20 s, about 10 readings, up to the window), tap or hover for a cursor with the time and each trace's gal value, double-tap / Back to live / Esc for live; arrows and +/- when focused; `touch-action: pan-y` keeps page scrolling; each trace scales to the readings on screen. Readout = the newest PGA (gal) + PEIS; legend PEIS I–III / IV–V / VI+, traces turn yellow/red at PEIS IV–V / VI+. **Input (2026-12-26):** the node's waveform from `/wave` (~50 samples/s, `useWave.ts`; right edge scrolls smoothly, zoom to 5 s, a gap > 1.5 s breaks the line). Fallback when there is none: `history` (the last 500 readings ≈ 16 min), gravity removed by subtracting each axis' mean over the window; the right edge is the newest reading, not `Date.now()`. A gap > 7 s breaks the line; "No new data from the sensor" after 15 s.
 - **`XYZChart.tsx`**: LineChart of x (blue), y (green), z (amber) from `chartData`.
 - **`MagnitudeHistory.tsx`**: "Intensity History": ComposedChart of the estimated intensity (MMI from `pga`, Y axis in Roman numerals I–VI+) of the last 100 readings (≈ 200 s), dashed lines at III (notice), IV (alarm) and VI, badge "Peak: PEIS x · y gal". "Waiting for PGA from the node..." while no reading has `pga`.
 
@@ -383,7 +384,7 @@ Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic
 7. One exporter, `utils.exportCSV` (EventTable: events, formatted timestamps; Header Download: readings, ISO timestamps).
 8. "Peak Intensity" and the PGA analytics are over the loaded history only (≤ 500 readings ≈ 16 min), as the subtitle says ("since HH:MM:SS").
 9. `sensor.online` from the DB is ignored. Status is purely `lastSeen` within 60s, so device clocks must be synced (NTP) or sensors will appear offline.
-10. Announcements have an `active` flag but no UI to deactivate. The only options are delete or edit.
+10. (Fixed 2026-12-26: the editor has "Visible to the public".)
 11. The admin password is never in this repo (it is public). Set it with `npm run bootstrap -- --set-password` in `Seismic_App/tools/admin_bootstrap`; the mobile admin login uses the same account.
 12. README is partly outdated (says Next 15, Vercel, and an older file tree).
 

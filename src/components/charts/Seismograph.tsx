@@ -11,12 +11,13 @@
  * lines, a min/max envelope per pixel column on a <canvas>. The readout shows the
  * newest PGA and its PEIS intensity; traces turn yellow at PEIS IV–V, red at VI+.
  *
- * Difference from the node: Firebase gets ONE reading per 2 s (the peak of
- * each window, x/y/z at that peak, gravity included), not the node's 50 Hz
- * band-passed stream. Gravity / DC is removed here by subtracting each axis'
- * mean over the window, so the traces look the same but are coarser.
+ * Data (2026-12-26): the node's own 0.1–25 Hz waveform at ~50 samples/s from
+ * /wave (hooks/useWave.ts), the same samples its dashboard draws. They arrive in
+ * 2-second pieces; the right edge moves forward smoothly in between (not with
+ * "reduce motion"). Without a fresh waveform the chart falls back to the readings:
+ * ONE per 2 s (the peak of each window), each axis minus its mean, so coarser.
  *
- * The right edge is the newest reading (the node's clock), never Date.now().
+ * The right edge is the newest sample (the node's clock), never Date.now().
  *
  * Interactive, like the node's (2026-12-18, expert request): drag sideways to
  * look back, pinch or Ctrl + wheel to zoom (MIN_SPAN_MS up to the time window),
@@ -34,12 +35,18 @@ import { cn } from "@/utils";
 import { TONE_COLOR } from "@/utils/intensity";
 import { InfoButton } from "@/components/help/InfoButton";
 import { useLang } from "@/i18n/LangContext";
+import { useWave } from "@/hooks/useWave";
+import type { Trace } from "@/lib/wave";
 
 const GAP_MS = 7_000; // > 3 missing 2-s readings breaks the line
+const WAVE_GAP_MS = 1_500; // the same for the waveform (as on the node)
 const MIN_SCALE = 0.002; // m/s² (0.2 gal): quiet noise still looks like a trace
-const STEPS = [5, 10, 15, 30, 60, 120, 300].map((s) => s * 1000);
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300].map((s) => s * 1000);
 const SILENT_AFTER_MS = 15_000;
 const MIN_SPAN_MS = 20_000; // ~10 readings at one per 2 s
+const WAVE_MIN_SPAN_MS = 5_000;
+const TICK_MS = 100; // smooth scrolling of the live waveform
+const MAX_BEHIND_MS = 6_000; // further behind the newest sample than this: jump
 const TAP_PX = 6;
 const DOUBLE_TAP_MS = 320;
 
@@ -63,14 +70,6 @@ const MODES: Record<Mode, Channel[]> = {
   z: [{ key: "z", label: "Z", sub: "Vertical" }],
 };
 
-interface Trace {
-  t: number[];
-  x: number[];
-  y: number[];
-  z: number[];
-  m: number[];
-}
-
 interface DrawState {
   trace: Trace;
   windowMs: number;
@@ -80,6 +79,7 @@ interface DrawState {
   message: string;
   dark: boolean;
   cursor: number | null;
+  gapMs: number;
 }
 
 interface Geom {
@@ -154,7 +154,7 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
   const plotX = labelW;
   const plotW = W - labelW - 4;
   const rowH = (H - axisH) / s.channels.length;
-  const { windowMs, end, trace } = s;
+  const { windowMs, end, trace, gapMs } = s;
   const start = end - windowMs;
   const xOf = (t: number) => plotX + ((t - start) / windowMs) * plotW;
 
@@ -189,8 +189,8 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
 
   // ---- Rows: separators, names, traces -----------------------------------------
   const t = trace.t;
-  const first = lowerBound(t, start - GAP_MS);
-  const stop = lowerBound(t, end + GAP_MS);
+  const first = lowerBound(t, start - gapMs);
+  const stop = lowerBound(t, end + gapMs);
   const shownFirst = lowerBound(t, start);
   const shownStop = lowerBound(t, end + 1);
   const cursorIdx =
@@ -291,7 +291,7 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
     for (let i = first; i < stop; i++) {
       const v = values[i];
       const x = Math.floor(xOf(t[i])) + 0.5;
-      if (t[i] - prevT > GAP_MS) {
+      if (t[i] - prevT > gapMs) {
         flush();
         col = x;
         lo = hi = last = v;
@@ -326,7 +326,9 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
     ctx.lineTo(x, H - axisH);
     ctx.stroke();
     const d = new Date(t[cursorIdx]);
-    const label = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+    const label = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}${
+      gapMs === WAVE_GAP_MS ? `.${Math.floor(d.getMilliseconds() / 100)}` : ""
+    }`;
     ctx.font = `600 11px ${colors.font}`;
     const w = ctx.measureText(label).width + 10;
     const bx = Math.min(Math.max(x - w / 2, plotX), W - w - 2);
@@ -339,6 +341,36 @@ function paint(canvas: HTMLCanvasElement, W: number, H: number, s: DrawState): G
     ctx.restore();
   }
   return { plotX, plotW, start, windowMs };
+}
+
+/**
+ * The waveform arrives in 2-second pieces. The right edge follows the newest
+ * sample at normal speed in between, so the trace scrolls instead of jumping.
+ */
+function useWaveEdge(newest: number) {
+  const [edge, setEdge] = useState(newest);
+  const newestRef = useRef(newest);
+  newestRef.current = newest;
+  const active = newest > 0;
+  useEffect(() => {
+    if (!active) return;
+    const jump = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let before = performance.now();
+    const id = window.setInterval(() => {
+      const at = performance.now();
+      const passed = at - before;
+      before = at;
+      setEdge((e) => {
+        const target = newestRef.current;
+        if (jump || e > target) return target;
+        if (target - e > MAX_BEHIND_MS) return target - 2_000;
+        return Math.min(target, e + passed);
+      });
+    }, TICK_MS);
+    return () => window.clearInterval(id);
+  }, [active]);
+  // Not started yet, or far behind (first load, back from another tab).
+  return newest - edge > MAX_BEHIND_MS || edge > newest ? newest : edge;
 }
 
 type Gesture =
@@ -379,15 +411,23 @@ export function Seismograph({
   const status = peis?.tone ?? "WEAK";
   const color = TONE_COLOR[status];
   const windowMs = windowMinutes * 60_000;
-  const trace = useMemo(() => buildTrace(history, windowMs), [history, windowMs]);
-  const newest = trace.t.length ? trace.t[trace.t.length - 1] : 0;
+  const newestReading = live?.timestamp ?? 0;
+  const wave = useWave(boxRef, windowMs, newestReading);
+  const peaks = useMemo(() => buildTrace(history, windowMs), [history, windowMs]);
+  const trace = wave ?? peaks;
+  const gapMs = wave ? WAVE_GAP_MS : GAP_MS;
+  const minSpan = wave ? WAVE_MIN_SPAN_MS : MIN_SPAN_MS;
+  const lastSample = trace.t.length ? trace.t[trace.t.length - 1] : 0;
+  const waveEnd = useWaveEdge(wave ? lastSample : 0);
+  /** The live right edge. */
+  const newest = wave ? waveEnd : lastSample;
   const oldest = trace.t.length ? trace.t[0] : 0;
   const span = view.span ?? windowMs;
   // Paused: stay put, but not past the newest reading nor before the oldest one.
   const end = view.follow ? newest : Math.min(newest, Math.max(view.end, oldest + span));
   const isLive = view.follow && view.span === null;
   const message = history.length === 0 ? "Waiting for data..." : "";
-  const silent = newest > 0 && now - newest > SILENT_AFTER_MS;
+  const silent = newestReading > 0 && now - newestReading > SILENT_AFTER_MS;
 
   const gesture = useCallback(
     (g: Gesture) => {
@@ -401,7 +441,7 @@ export function Seismograph({
         let s = v.span ?? windowMs;
         let e = v.follow ? newest : Math.min(newest, Math.max(v.end, oldest + s));
         if (g.type === "zoom" && Number.isFinite(g.factor) && g.factor > 0) {
-          const next = Math.min(windowMs, Math.max(MIN_SPAN_MS, s * g.factor));
+          const next = Math.min(windowMs, Math.max(minSpan, s * g.factor));
           const at = g.at != null && Number.isFinite(g.at) ? g.at : e - s / 2;
           const frac = Math.min(1, Math.max(0, (at - (e - s)) / s));
           e = at + (1 - frac) * next; // keep the time under the fingers in place
@@ -412,7 +452,7 @@ export function Seismograph({
         return { follow: e >= newest, span: s >= windowMs ? null : s, end: Math.min(e, newest) };
       });
     },
-    [newest, oldest, windowMs],
+    [newest, oldest, windowMs, minSpan],
   );
   const gestureRef = useRef(gesture);
   gestureRef.current = gesture;
@@ -433,11 +473,12 @@ export function Seismograph({
       message,
       dark: isDarkMode,
       cursor,
+      gapMs,
     };
     const canvas = canvasRef.current;
     const { w, h } = sizeRef.current;
     if (canvas && stateRef.current) geomRef.current = paint(canvas, w, h, stateRef.current);
-  }, [trace, span, end, mode, status, color, message, isDarkMode, cursor]);
+  }, [trace, span, end, mode, status, color, message, isDarkMode, cursor, gapMs]);
 
   // Touch, mouse, wheel and keyboard on the chart (same gestures as the node's TraceChart).
   useEffect(() => {
@@ -631,8 +672,9 @@ export function Seismograph({
                 isDarkMode ? "text-gray-500" : "text-slate-500",
               )}
             >
-              Ground acceleration X/Y/Z, one reading per 2 s (gravity
-              removed)
+              {wave
+                ? "Ground shaking in every direction, live · 0.1–25 Hz filter"
+                : "Ground acceleration X/Y/Z, one reading per 2 s (gravity removed)"}
             </p>
           </div>
         </div>

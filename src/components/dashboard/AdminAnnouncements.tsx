@@ -9,14 +9,18 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { ActivityLogEntry, Announcement, AnnouncementTone } from "@/types";
+import type {
+  ActivityLogEntry,
+  Announcement,
+  AnnouncementInput,
+  AnnouncementTone,
+} from "@/types";
 import { formatTimestamp, cn } from "@/utils";
 
 export function AdminAnnouncements({
   view,
   onClose,
-  onPublish,
-  onUpdate,
+  onSave,
   onRemove,
   announcements,
   activities,
@@ -24,16 +28,11 @@ export function AdminAnnouncements({
 }: {
   view: "announcements" | "activities";
   onClose: () => void;
-  onPublish: (input: {
-    title: string;
-    message: string;
-    tone: AnnouncementTone;
-  }) => Promise<void>;
-  onUpdate: (
-    id: string,
-    input: { title: string; message: string; tone: AnnouncementTone },
+  onSave: (
+    input: AnnouncementInput,
+    existing: Announcement | null,
   ) => Promise<void>;
-  onRemove: (id: string, title: string) => Promise<void>;
+  onRemove: (announcement: Announcement) => Promise<void>;
   announcements: Announcement[];
   activities: ActivityLogEntry[];
   isDarkMode: boolean;
@@ -43,21 +42,30 @@ export function AdminAnnouncements({
   const [tone, setTone] = useState<AnnouncementTone>("maintenance");
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [active, setActive] = useState(true);
+  const [editing, setEditing] = useState<Announcement | null>(null);
+
+  function resetForm() {
+    setEditing(null);
+    setTitle("");
+    setMessage("");
+    setTone("maintenance");
+    setActive(true);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setPublishing(true);
     try {
-      const input = { title: title.trim(), message: message.trim(), tone };
-      if (editingId) await onUpdate(editingId, input);
-      else await onPublish(input);
-      setTitle("");
-      setMessage("");
-      setEditingId(null);
+      await onSave(
+        { title: title.trim(), message: message.trim(), tone, active },
+        editing,
+      );
+      resetForm();
     } catch {
       setError(
-        "Unable to publish. Check the Firebase database configuration and rules.",
+        "Could not save. Check the internet connection, then sign in again.",
       );
     } finally {
       setPublishing(false);
@@ -106,10 +114,11 @@ export function AdminAnnouncements({
               </div>
               <div>
                 <h2 className="font-semibold">
-                  {editingId ? "Edit announcement" : "Make an announcement"}
+                  {editing ? "Edit announcement" : "Make an announcement"}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Published notices appear immediately on the public dashboard.
+                  Visible notices appear at once on this website and in the
+                  mobile app.
                 </p>
               </div>
             </div>
@@ -118,7 +127,7 @@ export function AdminAnnouncements({
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 required
-                maxLength={80}
+                maxLength={120}
                 placeholder="Title (e.g. Scheduled maintenance)"
                 className={cn(
                   "w-full rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-sky-400",
@@ -131,7 +140,7 @@ export function AdminAnnouncements({
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 required
-                maxLength={280}
+                maxLength={2000}
                 rows={3}
                 placeholder="What should the public know?"
                 className={cn(
@@ -158,6 +167,15 @@ export function AdminAnnouncements({
                   <option value="info">Information</option>
                   <option value="warning">Warning</option>
                 </select>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(event) => setActive(event.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  Visible to the public
+                </label>
                 <button
                   disabled={publishing}
                   className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
@@ -165,19 +183,16 @@ export function AdminAnnouncements({
                   <Send className="h-4 w-4" />
                   {publishing
                     ? "Saving..."
-                    : editingId
+                    : editing
                       ? "Save changes"
-                      : "Publish"}
+                      : active
+                        ? "Publish"
+                        : "Save draft"}
                 </button>
-                {editingId && (
+                {editing && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingId(null);
-                      setTitle("");
-                      setMessage("");
-                      setTone("maintenance");
-                    }}
+                    onClick={resetForm}
                     className="text-sm text-slate-500"
                   >
                     Cancel
@@ -188,7 +203,7 @@ export function AdminAnnouncements({
             </form>
             <div className="mt-5 space-y-2 border-t border-slate-200 pt-4 dark:border-white/10">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Published announcements
+                All announcements
               </p>
               {announcements.length ? (
                 announcements.map((announcement) => (
@@ -199,7 +214,19 @@ export function AdminAnnouncements({
                       isDarkMode ? "bg-white/5" : "bg-slate-50",
                     )}
                   >
-                    <p className="font-medium">{announcement.title}</p>
+                    <p className="font-medium">
+                      {announcement.title}
+                      <span
+                        className={cn(
+                          "ml-2 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                          announcement.active
+                            ? "bg-emerald-500/15 text-emerald-600"
+                            : "bg-slate-500/15 text-slate-500",
+                        )}
+                      >
+                        {announcement.active ? "Public" : "Draft"}
+                      </span>
+                    </p>
                     <p className="mt-1 text-xs text-slate-500">
                       {announcement.message}
                     </p>
@@ -207,7 +234,8 @@ export function AdminAnnouncements({
                       <button
                         type="button"
                         onClick={() => {
-                          setEditingId(announcement.id);
+                          setEditing(announcement);
+                          setActive(announcement.active);
                           setTitle(announcement.title);
                           setMessage(announcement.message);
                           setTone(announcement.tone);
@@ -222,10 +250,18 @@ export function AdminAnnouncements({
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Remove “${announcement.title}” from the public dashboard?`,
+                              `Delete “${announcement.title}” from the website and the mobile app?`,
                             )
                           )
-                            void onRemove(announcement.id, announcement.title);
+                            onRemove(announcement)
+                              .then(() => {
+                                if (editing?.id === announcement.id) resetForm();
+                              })
+                              .catch(() =>
+                                setError(
+                                  "Could not delete. Check the internet connection, then sign in again.",
+                                ),
+                              );
                         }}
                         className="inline-flex items-center gap-1 text-xs text-red-400"
                       >
@@ -237,7 +273,7 @@ export function AdminAnnouncements({
                 ))
               ) : (
                 <p className="text-sm text-slate-500">
-                  No announcements published.
+                  No announcements yet.
                 </p>
               )}
             </div>

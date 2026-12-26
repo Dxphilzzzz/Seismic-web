@@ -105,10 +105,10 @@ export default function Dashboard({
   const {
     announcements,
     activities,
-    createAnnouncement,
-    updateAnnouncement,
+    saveAnnouncement,
     removeAnnouncement,
   } = useAnnouncements();
+  const actor = { uid: user?.uid ?? "", email: user?.email ?? "" };
 
   const trendData = useMemo(() => {
     const now = new Date();
@@ -294,7 +294,10 @@ export default function Dashboard({
           />
 
           {role === "public" && (
-            <AnnouncementBanner announcements={announcements} />
+            <AnnouncementBanner
+              announcements={announcements}
+              isDarkMode={isDarkMode}
+            />
           )}
 
           {role === "admin" && adminModal && (
@@ -304,29 +307,11 @@ export default function Dashboard({
               announcements={announcements}
               activities={activities}
               isDarkMode={isDarkMode}
-              onPublish={({ title, message, tone }) =>
-                createAnnouncement({
-                  title,
-                  message,
-                  tone,
-                  actor: user?.email ?? "Administrator",
-                })
+              onSave={(input, existing) =>
+                saveAnnouncement(input, existing, actor)
               }
-              onUpdate={(id, { title, message, tone }) =>
-                updateAnnouncement({
-                  id,
-                  title,
-                  message,
-                  tone,
-                  actor: user?.email ?? "Administrator",
-                })
-              }
-              onRemove={(id, title) =>
-                removeAnnouncement({
-                  id,
-                  title,
-                  actor: user?.email ?? "Administrator",
-                })
+              onRemove={(announcement) =>
+                removeAnnouncement(announcement, actor)
               }
             />
           )}

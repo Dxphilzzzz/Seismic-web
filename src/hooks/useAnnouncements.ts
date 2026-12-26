@@ -8,13 +8,38 @@ import {
   push,
   query,
   ref,
-  remove,
-  set,
+  serverTimestamp,
   update,
+  type Database,
 } from "firebase/database";
 import { db } from "@/lib/firebase";
-import type { ActivityLogEntry, Announcement, AnnouncementTone } from "@/types";
+import {
+  deleteChanges,
+  readAnnouncement,
+  saveChanges,
+  type Actor,
+} from "@/lib/announcements";
+import type {
+  ActivityLogEntry,
+  Announcement,
+  AnnouncementInput,
+} from "@/types";
 import { normalizeTimestamp } from "@/utils";
+
+const ANNOUNCEMENTS =
+  process.env.NEXT_PUBLIC_FIREBASE_ANNOUNCEMENTS_PATH || "/announcements";
+const ACTIVITY_LOGS =
+  process.env.NEXT_PUBLIC_FIREBASE_ACTIVITY_LOGS_PATH || "/activityLogs";
+
+const newChange = (database: Database, actor: Actor, id?: string) => ({
+  id: id ?? push(ref(database, ANNOUNCEMENTS)).key!,
+  logId: push(ref(database, "announcementLogs")).key!,
+  activityId: push(ref(database, ACTIVITY_LOGS)).key!,
+  actor,
+  now: serverTimestamp(),
+  announcementsPath: ANNOUNCEMENTS.replace(/^\//, ""),
+  activityLogsPath: ACTIVITY_LOGS.replace(/^\//, ""),
+});
 
 export function useAnnouncements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -22,34 +47,23 @@ export function useAnnouncements() {
 
   useEffect(() => {
     if (!db) return;
-    const announcementsPath =
-      process.env.NEXT_PUBLIC_FIREBASE_ANNOUNCEMENTS_PATH || "/announcements";
-    const activityLogsPath =
-      process.env.NEXT_PUBLIC_FIREBASE_ACTIVITY_LOGS_PATH || "/activityLogs";
     const announcementsQuery = query(
-      ref(db, announcementsPath),
+      ref(db, ANNOUNCEMENTS),
       orderByChild("createdAt"),
       limitToLast(20),
     );
     const activitiesQuery = query(
-      ref(db, activityLogsPath),
+      ref(db, ACTIVITY_LOGS),
       orderByChild("timestamp"),
       limitToLast(50),
     );
     const stopAnnouncements = onValue(announcementsQuery, (snapshot) => {
-      const value = snapshot.val() as Record<
-        string,
-        Omit<Announcement, "id">
-      > | null;
+      const value = snapshot.val() as Record<string, unknown> | null;
       setAnnouncements(
         value
           ? Object.entries(value)
-              .map(([id, entry]) => ({
-                ...entry,
-                id,
-                createdAt: normalizeTimestamp(entry.createdAt),
-              }))
-              .sort((a, b) => b.createdAt - a.createdAt)
+              .flatMap(([id, entry]) => readAnnouncement(id, entry) ?? [])
+              .sort((a, b) => b.updatedAt - a.updatedAt)
           : [],
       );
     });
@@ -76,104 +90,29 @@ export function useAnnouncements() {
     };
   }, []);
 
-  const createAnnouncement = useCallback(
-    async ({
-      title,
-      message,
-      tone,
-      actor,
-    }: {
-      title: string;
-      message: string;
-      tone: AnnouncementTone;
-      actor: string;
-    }) => {
+  /** New (`existing` null) or edited announcement + both audit logs, in one atomic update. */
+  const saveAnnouncement = useCallback(
+    async (
+      input: AnnouncementInput,
+      existing: Announcement | null,
+      actor: Actor,
+    ) => {
       if (!db) throw new Error("Firebase database is not configured.");
-      const timestamp = Date.now();
-      const announcementsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ANNOUNCEMENTS_PATH || "/announcements";
-      const activityLogsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ACTIVITY_LOGS_PATH || "/activityLogs";
-      const announcementRef = push(ref(db, announcementsPath));
-      const activityRef = push(ref(db, activityLogsPath));
-      await Promise.all([
-        set(announcementRef, {
-          title,
-          message,
-          tone,
-          active: true,
-          createdAt: timestamp,
-          createdBy: actor,
-        }),
-        set(activityRef, {
-          type: "announcement_created",
-          message: `Published announcement: ${title}`,
-          timestamp,
-          actor,
-        }),
-      ]);
-    },
-    [],
-  );
-
-  const updateAnnouncement = useCallback(
-    async ({
-      id,
-      title,
-      message,
-      tone,
-      actor,
-    }: {
-      id: string;
-      title: string;
-      message: string;
-      tone: AnnouncementTone;
-      actor: string;
-    }) => {
-      if (!db) throw new Error("Firebase database is not configured.");
-      const timestamp = Date.now();
-      const announcementsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ANNOUNCEMENTS_PATH || "/announcements";
-      const activityLogsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ACTIVITY_LOGS_PATH || "/activityLogs";
-      await Promise.all([
-        update(ref(db, `${announcementsPath}/${id}`), { title, message, tone }),
-        set(push(ref(db, activityLogsPath)), {
-          type: "announcement_updated",
-          message: `Updated announcement: ${title}`,
-          timestamp,
-          actor,
-        }),
-      ]);
+      await update(
+        ref(db),
+        saveChanges(newChange(db, actor, existing?.id), input, existing),
+      );
     },
     [],
   );
 
   const removeAnnouncement = useCallback(
-    async ({
-      id,
-      title,
-      actor,
-    }: {
-      id: string;
-      title: string;
-      actor: string;
-    }) => {
+    async (announcement: Announcement, actor: Actor) => {
       if (!db) throw new Error("Firebase database is not configured.");
-      const timestamp = Date.now();
-      const announcementsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ANNOUNCEMENTS_PATH || "/announcements";
-      const activityLogsPath =
-        process.env.NEXT_PUBLIC_FIREBASE_ACTIVITY_LOGS_PATH || "/activityLogs";
-      await Promise.all([
-        remove(ref(db, `${announcementsPath}/${id}`)),
-        set(push(ref(db, activityLogsPath)), {
-          type: "announcement_removed",
-          message: `Removed announcement: ${title}`,
-          timestamp,
-          actor,
-        }),
-      ]);
+      await update(
+        ref(db),
+        deleteChanges(newChange(db, actor, announcement.id), announcement.title),
+      );
     },
     [],
   );
@@ -181,8 +120,7 @@ export function useAnnouncements() {
   return {
     announcements,
     activities,
-    createAnnouncement,
-    updateAnnouncement,
+    saveAnnouncement,
     removeAnnouncement,
   };
 }

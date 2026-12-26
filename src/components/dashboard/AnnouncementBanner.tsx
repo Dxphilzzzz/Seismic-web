@@ -6,8 +6,10 @@ import { cn } from "@/utils";
 
 export function AnnouncementBanner({
   announcements,
+  isDarkMode,
 }: {
   announcements: Announcement[];
+  isDarkMode: boolean;
 }) {
   const active = announcements.filter((announcement) => announcement.active);
   if (!active.length) return null;
@@ -23,10 +25,16 @@ export function AnnouncementBanner({
               : Info;
         const colors =
           announcement.tone === "warning"
-            ? "border-amber-400/30 bg-amber-500/10 text-amber-100"
+            ? isDarkMode
+              ? "border-amber-400/30 bg-amber-500/10 text-amber-100"
+              : "border-amber-400/60 bg-amber-50 text-amber-900"
             : announcement.tone === "maintenance"
-              ? "border-sky-400/30 bg-sky-500/10 text-sky-100"
-              : "border-indigo-400/30 bg-indigo-500/10 text-indigo-100";
+              ? isDarkMode
+                ? "border-sky-400/30 bg-sky-500/10 text-sky-100"
+                : "border-sky-400/60 bg-sky-50 text-sky-900"
+              : isDarkMode
+                ? "border-indigo-400/30 bg-indigo-500/10 text-indigo-100"
+                : "border-indigo-400/60 bg-indigo-50 text-indigo-900";
         return (
           <div
             key={announcement.id}

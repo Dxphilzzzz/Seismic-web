@@ -111,10 +111,16 @@ export interface Announcement {
   title: string;
   message: string;
   tone: AnnouncementTone;
+  /** Visible to the public (stored as `published` and `active`). */
   active: boolean;
   createdAt: number;
-  createdBy: string;
+  updatedAt: number;
 }
+
+export type AnnouncementInput = Pick<
+  Announcement,
+  "title" | "message" | "tone" | "active"
+>;
 
 export interface ActivityLogEntry {
   id: string;
