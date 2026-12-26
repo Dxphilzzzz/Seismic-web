@@ -34,3 +34,6 @@ next-env.d.ts
 *-firebase-adminsdk-*.json
 service-account*.json
 serviceAccount*.json
+
+# Old static design copy, kept only on the PC (not used by the site)
+/html-css/
