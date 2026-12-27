@@ -1,6 +1,7 @@
 /*
- * The website's node location (/locations), as the node's "Node Location" card.
- * Pure functions, no Firebase calls. Without a chosen one, the website shows
+ * The public node location (/locations), shared with the mobile app (twin:
+ * Seismic_App/lib/services/location_changes.dart, keep in step), as the node's "Node Location" card.
+ * Pure functions, no Firebase calls. Without a chosen one, both show
  * the label the node itself sends (/nodeLabel).
  */
 import type { Actor } from "@/lib/announcements";
@@ -38,15 +39,15 @@ export const selectChanges = (c: Change, location: SavedLocation | null) => ({
   ...log(
     c,
     location
-      ? `Website location set to “${placeLabel(location)}”`
-      : "Website location set to the node's own label",
+      ? `Public location set to “${placeLabel(location)}”`
+      : "Public location set to the node's own label",
   ),
 });
 
 export const addChanges = (c: Change, location: SavedLocation, select: boolean) => ({
   [`locations/saved/${location.id}`]: { name: location.name, place: location.place },
   ...(select ? { "locations/current": location.id } : {}),
-  ...log(c, `Added location “${placeLabel(location)}”${select ? " and showed it on the website" : ""}`),
+  ...log(c, `Added location “${placeLabel(location)}”${select ? " and showed it to the public" : ""}`),
 });
 
 export const removeChanges = (c: Change, location: SavedLocation, isCurrent: boolean) => ({

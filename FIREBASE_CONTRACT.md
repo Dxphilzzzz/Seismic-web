@@ -13,9 +13,9 @@ Project `seismic-monitoring-system`, Realtime Database
 | `/wave/{s000…s299}` | the node (the live waveform, last 10 min; needs `firebase.send_wave`) | web `useWave.ts`, mobile `wave_provider.dart` |
 | `/events/{start}` | the node (one per detected event, since 2026-12-16; needs `firebase.send_pga_events`) | web `useEvents.ts` (`NEXT_PUBLIC_FIREBASE_EVENTS_PATH`, default `/events`); mobile `FirebaseSensorService` (newest 200, since 2026-12-24) |
 | `/sensors/{nodeId}` | the node (heartbeat, every 30 s) | web admin `useSensors.ts` (`SensorStatusPanel`, offline alerts) |
-| `/nodeAdmin/{nodeId}` | the node (its admin-page data; needs `firebase.send_admin`) | web admin only, `useNodeReport.ts` |
-| `/nodeLabel/{nodeId}` | the node (the location chosen on its own admin page) | web `useLocations.ts` |
-| `/locations` | web admin | web `useLocations.ts` |
+| `/nodeAdmin/{nodeId}` | the node (its admin-page data; needs `firebase.send_admin`) | admins only: web `useNodeReport.ts`, mobile `node_admin_service.dart` |
+| `/nodeLabel/{nodeId}` | the node (the location chosen on its own admin page) | web `useLocations.ts`, mobile `FirebaseSensorService` |
+| `/locations` | web admin, mobile admin | web `useLocations.ts`, mobile `FirebaseSensorService` |
 | `/announcements`, `/announcementLogs`, `/activityLogs` | web admin, mobile admin (shared format, see below) | web, mobile |
 | `/alerts` | web admin | web |
 | `seismic/history`, `seismic/live` | the OLD ESP32 firmware only | **nobody**: legacy data with broken timestamps (ms since boot, or negative). Safe to delete; a backup is `SIM/seismic-monitoring-system-default-rtdb-export.json` |
@@ -91,9 +91,9 @@ The node's own 0.1–25 Hz X/Y/Z at ~50 samples/s (what its dashboard draws), on
     firmware       : string   # "OPi-ADXL355"
 ```
 
-## `/nodeAdmin`, `/nodeLabel`, `/locations`: the website's admin page (LIVE since 2026-12-27)
+## `/nodeAdmin`, `/nodeLabel`, `/locations`: the admin pages of the website and the mobile app (LIVE since 2026-12-27)
 
-The website's admin page copies the node's own admin page (the node is the reference).
+The admin pages of the website and the mobile app copy the node's own admin page (the node is the reference).
 
 ```
 /nodeAdmin/banaybanay-01          # admins only; exactly 4 fields
@@ -109,7 +109,7 @@ The website's admin page copies the node's own admin page (the node is the refer
 ```
 
 - **Written by** `SIM/uplink/report.py` (about 10 KB in full, 2 KB per 30 s). JSON strings because the database drops null values. A refusal never stops the readings.
-- The website's location is separate from the node's: choosing one on the website does not change the node's dashboard or the mobile app.
+- The website and the mobile app share one public location: choosing it in either changes both. It is separate from the node's: the node's dashboard keeps its own label. Write code: `Seismic-web/src/lib/locations.ts` = `Seismic_App/lib/services/location_changes.dart`; keep them in step.
 - `/activityLogs` `type` also accepts `location_changed`.
 - **ON since 2026-12-27** (backup of the rules before it: `C:\keys\rules-backup-2026-12-27.json`). To set it up again, in this order: (1) publish `Seismic_App/database.rules.json`, (2) deploy the web app, (3) `send_admin: true` in `SIM/config.yaml`, deploy the node. Any wrong order only means empty panels.
 - Tested 2026-12-27 on the emulator: 36/36 rules checks.

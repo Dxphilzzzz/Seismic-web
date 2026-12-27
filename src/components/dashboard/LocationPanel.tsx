@@ -63,7 +63,7 @@ export function LocationPanel({
       color="#0EA5E9"
       title="Node Location"
       info="location"
-      subtitle={`The node name and place shown on this website (${saved.length} saved)`}
+      subtitle={`The node name and place shown on this website and in the mobile app (${saved.length} saved)`}
       isDarkMode={isDarkMode}
     >
       {!available ? (
@@ -98,7 +98,7 @@ export function LocationPanel({
                   onClick={() => {
                     if (
                       window.confirm(
-                        `Remove “${placeLabel(current)}”? The website goes back to the node's own label.`,
+                        `Remove “${placeLabel(current)}”? The website and the mobile app go back to the node's own label.`,
                       )
                     )
                       void run(() => remove(current, actor));
@@ -111,8 +111,8 @@ export function LocationPanel({
               )}
             </div>
             <p className={cn("text-[13px]", muted(isDarkMode))}>
-              Changes show at once on this website. The node&apos;s local dashboard and the mobile app
-              keep their own label.
+              This website and the mobile app show it at once. The node&apos;s local dashboard keeps its
+              own label.
             </p>
           </div>
 
@@ -147,7 +147,7 @@ export function LocationPanel({
                   onChange={(event) => setShow(event.target.checked)}
                   className="h-4 w-4"
                 />
-                Show it on the website now
+                Show it to the public now
               </label>
               <button
                 type="submit"
