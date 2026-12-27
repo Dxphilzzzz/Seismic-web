@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import {
   ClipboardList,
@@ -44,11 +45,17 @@ import { NodeStatusPanel } from "@/components/dashboard/NodeStatusPanel";
 import { LocationPanel } from "@/components/dashboard/LocationPanel";
 import { SpecsPanel } from "@/components/dashboard/SpecsPanel";
 import { PeriodPanel } from "@/components/dashboard/PeriodPanel";
+import { OutlookPanel } from "@/components/dashboard/OutlookPanel";
 import { AdminToasts } from "@/components/dashboard/AdminToasts";
 import { AnnouncementBanner } from "@/components/dashboard/AnnouncementBanner";
 import { AdminAnnouncements } from "@/components/dashboard/AdminAnnouncements";
 import type { AdminToast, AlertEvent, SensorWithState } from "@/types";
 import { cn, exportCSV } from "@/utils";
+
+// Admin only: public visitors do not download the model and its towns.
+const EstimatorPanel = dynamic(() =>
+  import("@/components/dashboard/EstimatorPanel").then((m) => m.EstimatorPanel),
+);
 
 interface DashboardProps {
   role?: "public" | "admin";
@@ -407,6 +414,7 @@ export default function Dashboard({
                   now={sensorNow}
                   isDarkMode={isDarkMode}
                 />
+                <EstimatorPanel isDarkMode={isDarkMode} />
               </>
             )}
 
@@ -417,7 +425,7 @@ export default function Dashboard({
                   cardClasses,
                 )}
               >
-                <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
                       Activity trend
@@ -573,8 +581,10 @@ export default function Dashboard({
               isDarkMode={isDarkMode}
             />
 
-            {role === "admin" && (
+            {role === "admin" ? (
               <PeriodPanel report={report} isDarkMode={isDarkMode} />
+            ) : (
+              <OutlookPanel isDarkMode={isDarkMode} />
             )}
 
             <EventTable events={events} isDarkMode={isDarkMode} />
