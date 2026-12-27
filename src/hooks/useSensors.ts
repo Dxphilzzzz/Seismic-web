@@ -9,6 +9,8 @@ import { normalizeTimestamp, SENSOR_TIMEOUT_MS } from "@/utils";
 export function useSensors() {
   const [sensors, setSensors] = useState<SensorNode[]>([]);
   const [now, setNow] = useState(Date.now());
+  // Firebase server time: a wrong device clock must not show the node as unreachable.
+  const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,6 +26,9 @@ export function useSensors() {
       return;
     }
 
+    const stopOffset = onValue(ref(db, ".info/serverTimeOffset"), (snapshot) =>
+      setOffset(Number(snapshot.val()) || 0),
+    );
     const sensorsPath =
       process.env.NEXT_PUBLIC_FIREBASE_SENSORS_PATH || "/sensors";
     const sensorsRef = ref(db, sensorsPath);
@@ -55,6 +60,7 @@ export function useSensors() {
     );
 
     return () => {
+      stopOffset();
       off(sensorsRef);
       unsub();
     };
@@ -63,7 +69,7 @@ export function useSensors() {
   const sensorStates = useMemo<SensorWithState[]>(
     () =>
       sensors.map((sensor) => {
-        const ageMs = Math.max(0, now - normalizeTimestamp(sensor.lastSeen));
+        const ageMs = Math.max(0, now + offset - normalizeTimestamp(sensor.lastSeen));
         const computedOnline = ageMs <= SENSOR_TIMEOUT_MS;
         return {
           ...sensor,
@@ -72,8 +78,8 @@ export function useSensors() {
           unreachable: !computedOnline,
         };
       }),
-    [sensors, now],
+    [sensors, now, offset],
   );
 
-  return { sensors: sensorStates, now, error };
+  return { sensors: sensorStates, now: now + offset, error };
 }

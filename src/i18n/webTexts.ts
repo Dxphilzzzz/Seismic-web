@@ -89,15 +89,15 @@ export const WEB_REPLACE: [string, string][] = [
   // Header lead
   [
     "Live readings of ground shaking from the sensor in this area. The page works without internet. Push (i) next to an item to learn what it means.",
-    "Live readings of ground shaking from the sensor in Banaybanay, Davao Oriental. Push (i) next to an item to learn what it means.",
+    "Live readings of ground shaking from the sensor in this area. Push (i) next to an item to learn what it means.",
   ],
   [
     "Live nga mga reading sa pag-uyog sa yuta gikan sa sensor niini nga lugar. Molihok ang page bisan walay internet. Pindota ang (i) tupad sa usa ka butang aron masayran ang kahulogan niini.",
-    "Live nga mga reading sa pag-uyog sa yuta gikan sa sensor sa Banaybanay, Davao Oriental. Pindota ang (i) tupad sa usa ka butang aron masayran ang kahulogan niini.",
+    "Live nga mga reading sa pag-uyog sa yuta gikan sa sensor niini nga lugar. Pindota ang (i) tupad sa usa ka butang aron masayran ang kahulogan niini.",
   ],
   [
     "Live na mga reading ng pagyanig ng lupa mula sa sensor sa lugar na ito. Gumagana ang page kahit walang internet. Pindutin ang (i) sa tabi ng isang bagay para malaman ang kahulugan nito.",
-    "Live na mga reading ng pagyanig ng lupa mula sa sensor sa Banaybanay, Davao Oriental. Pindutin ang (i) sa tabi ng isang bagay para malaman ang kahulugan nito.",
+    "Live na mga reading ng pagyanig ng lupa mula sa sensor sa lugar na ito. Pindutin ang (i) sa tabi ng isang bagay para malaman ang kahulugan nito.",
   ],
 ];
 
@@ -111,6 +111,12 @@ export const WEB_TECH: Record<string, string[]> = {
   ],
   health: [
     "LIVE when the newest /readings timestamp is at most 60 s old (the same rule as the mobile app).",
+  ],
+  nodeStatus: [
+    "From the node's report in Firebase (/nodeAdmin, every 30 s, admins only): the same data as /api/status on the node. UNREACHABLE = no report for 100 s.",
+  ],
+  specs: [
+    "From the node's report in Firebase (every 10 min): live sensor state, the noise and timing test results, NTP/GPS state, network link speed, FTP/SSH.",
   ],
   history: ["Plotted value = MMI from the band-limited PGA of each 2-s reading (Worden et al. 2012), not rounded."],
 };

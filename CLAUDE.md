@@ -36,13 +36,17 @@ BSIT capstone, Davao Oriental State University – Banaybanay Extension Campus: 
 ## LIVE / OFFLINE (2026-12-26)
 - `src/hooks/useLiveStatus.ts` decides LIVE / OFFLINE and names the broken part (internet / server / sensor); `OfflineScreen.tsx` shows it, `public/offline.html` (via `public/sw.js`) when the site cannot load at all. Before this, LIVE only meant "browser connected to Firebase", also with the node off. Details in `webapp.md` §8.
 
+## Admin page = the node's admin page (2026-12-27)
+- The node's admin page (`SIM/web/ui/admin.html`) is the reference; this one copies it. `NodeStatusPanel`, `LocationPanel`, `SpecsPanel`, `PeriodPanel` (shared card: `Panel.tsx`) are ports of its views; keep them in step.
+- Data: `useNodeReport.ts` reads `/nodeAdmin` (admins only, JSON strings, types in `types/node.ts`); `useLocations.ts` reads `/nodeLabel` + `/locations`. Live since 2026-12-27; the panels are empty without the rules or the node's `send_admin: true`.
+
 ## Rules for working in this repo
 - **Don't change the reading/sensor schema or the 10.5 / 12 thresholds here alone.** It's a coordinated change: rules + mobile model + web types + node uplink (see the contract).
 - The user may have uncommitted work. Don't revert or overwrite it.
 - **Don't commit or push** unless the user asks. Never commit `.env.local` or any service-account key.
 - Deployed path overrides: check `NEXT_PUBLIC_FIREBASE_*_PATH` in the hosting settings (the repo has `wrangler.toml`, i.e. Cloudflare; the README says Vercel). Unset means the defaults `/readings` and `/sensors`, which match the node.
 - **Announcements:** one format shared with the mobile app since 2026-12-26 (`src/lib/announcements.ts`, twin of the app's `announcement_changes.dart`). See the contract before touching it.
-- PGA and detected events came to this app on 2026-12-16 (contract updated). Still node-only: 500 Hz waveforms, day/month/year comparison, GPS, node health; battery/solar is 0 until the node has a monitor.
+- PGA and detected events came to this app on 2026-12-16, node health, GPS state and day/month/year comparison (admin only) on 2026-12-27. Still node-only: 500 Hz waveforms; battery/solar is 0 until the node has a monitor.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

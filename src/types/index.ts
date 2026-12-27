@@ -125,7 +125,10 @@ export type AnnouncementInput = Pick<
 export interface ActivityLogEntry {
   id: string;
   type:
-    "announcement_created" | "announcement_updated" | "announcement_removed";
+    | "announcement_created"
+    | "announcement_updated"
+    | "announcement_removed"
+    | "location_changed";
   message: string;
   timestamp: number;
   actor: string;

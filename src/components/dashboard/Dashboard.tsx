@@ -24,6 +24,9 @@ import { useSeismicData } from "@/hooks/useSeismicData";
 import { useLiveStatus } from "@/hooks/useLiveStatus";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useEvents } from "@/hooks/useEvents";
+import { useLocations } from "@/hooks/useLocations";
+import { useNodeReport } from "@/hooks/useNodeReport";
+import { placeLabel } from "@/lib/locations";
 import { QuakeAlert } from "@/components/dashboard/QuakeAlert";
 import { StatusHero } from "@/components/dashboard/StatusHero";
 import { InfoButton } from "@/components/help/InfoButton";
@@ -37,7 +40,10 @@ import { AnalyticsPanel } from "@/components/dashboard/AnalyticsPanel";
 import { LoadingScreen } from "@/components/dashboard/LoadingScreen";
 import { ErrorBanner } from "@/components/dashboard/ErrorBanner";
 import { OfflineBanner, OfflineScreen } from "@/components/dashboard/OfflineScreen";
-import { SensorStatusPanel } from "@/components/dashboard/SensorStatusPanel";
+import { NodeStatusPanel } from "@/components/dashboard/NodeStatusPanel";
+import { LocationPanel } from "@/components/dashboard/LocationPanel";
+import { SpecsPanel } from "@/components/dashboard/SpecsPanel";
+import { PeriodPanel } from "@/components/dashboard/PeriodPanel";
 import { AdminToasts } from "@/components/dashboard/AdminToasts";
 import { AnnouncementBanner } from "@/components/dashboard/AnnouncementBanner";
 import { AdminAnnouncements } from "@/components/dashboard/AdminAnnouncements";
@@ -67,7 +73,6 @@ export default function Dashboard({
 }: DashboardProps) {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [selectedAddress, setSelectedAddress] = useState("");
   const [trendPeriod, setTrendPeriod] = useState<"day" | "week" | "monthly">(
     "monthly",
   );
@@ -86,6 +91,8 @@ export default function Dashboard({
     serverOffset,
   } = useSeismicData();
   const { events } = useEvents();
+  const locations = useLocations();
+  const report = useNodeReport(role === "admin");
   const { status, checking, retry } = useLiveStatus({
     isConnected,
     isLoading,
@@ -348,35 +355,22 @@ export default function Dashboard({
               />
             )}
 
-            <div className="flex justify-end">
-              <label
-                className={cn(
-                  "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm",
-                  isDarkMode
-                    ? "border-white/10 bg-slate-900/80 text-slate-300"
-                    : "border-slate-200 bg-white/90 text-slate-600",
-                )}
-              >
-                <MapPin className="h-4 w-4 text-sky-500" />
-                <span>Address</span>
-                <select
-                  aria-label="Dashboard address"
-                  value={selectedAddress}
-                  onChange={(event) => setSelectedAddress(event.target.value)}
+            {locations.shown && (
+              <div className="flex justify-end">
+                <p
+                  title="Node location"
                   className={cn(
-                    "rounded-md border px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-sky-500",
+                    "flex items-center gap-2 rounded-xl border px-3 py-2 text-sm",
                     isDarkMode
-                      ? "border-slate-700 bg-slate-800 text-slate-200"
-                      : "border-slate-200 bg-white text-slate-700",
+                      ? "border-white/10 bg-slate-900/80 text-slate-300"
+                      : "border-slate-200 bg-white/90 text-slate-600",
                   )}
                 >
-                  <option value="">Select address</option>
-                  <option value="Banaybanay">Banaybanay</option>
-                  <option value="Lupon">Lupon</option>
-                  <option value="Mati">Mati</option>
-                </select>
-              </label>
-            </div>
+                  <MapPin className="h-4 w-4 shrink-0 text-sky-500" />
+                  {placeLabel(locations.shown)}
+                </p>
+              </div>
+            )}
 
             <StatusHero
               liveData={current}
@@ -396,11 +390,24 @@ export default function Dashboard({
             />
 
             {role === "admin" && (
-              <SensorStatusPanel
-                sensors={sensors}
-                now={sensorNow}
-                isDarkMode={isDarkMode}
-              />
+              <>
+                <NodeStatusPanel
+                  report={report}
+                  sensors={sensors}
+                  now={sensorNow}
+                  isDarkMode={isDarkMode}
+                />
+                <LocationPanel
+                  locations={locations}
+                  actor={actor}
+                  isDarkMode={isDarkMode}
+                />
+                <SpecsPanel
+                  report={report}
+                  now={sensorNow}
+                  isDarkMode={isDarkMode}
+                />
+              </>
             )}
 
             <div className="grid gap-4 lg:grid-cols-3">
@@ -565,6 +572,10 @@ export default function Dashboard({
               events={events}
               isDarkMode={isDarkMode}
             />
+
+            {role === "admin" && (
+              <PeriodPanel report={report} isDarkMode={isDarkMode} />
+            )}
 
             <EventTable events={events} isDarkMode={isDarkMode} />
 

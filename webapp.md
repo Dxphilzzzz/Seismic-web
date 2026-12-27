@@ -213,7 +213,7 @@ page.tsx
        ├─ offline ? <OfflineScreen/> instead of the panels below ("See past records" shows them with <OfflineBanner/>)
        ├─ <Header isConnected lastUpdate role ...>   (uses useClock internally)
        ├─ <AnnouncementBanner announcements>         (public only, newest active one)
-       ├─ Address <select> (Banaybanay / Lupon / Mati) — UI ONLY, does not filter data yet
+       ├─ Location label (useLocations: the admin's choice, else the node's own label)
        ├─ <KPICards liveData history isConnected>    (4 cards for public)
        ├─ Activity trend BarChart (inline in Dashboard; day/week/monthly buckets of history count)
        ├─ Overview card (live magnitude, connection, last update)
@@ -237,7 +237,7 @@ admin/page.tsx
         ├─ left sidebar: Announcements / Activities buttons (open the modal), theme toggle, collapse
         ├─ Header: ADMIN badge, Download (CSV of full history), <NotificationCenter alerts sensors>, email + logout
         ├─ KPICards: all 6 cards
-        ├─ <SensorStatusPanel sensors now>
+        ├─ <NodeStatusPanel report sensors now>, <LocationPanel>, <SpecsPanel>, <PeriodPanel>  (useNodeReport, useLocations)
         ├─ <AdminAnnouncements view onPublish onUpdate onRemove ...>  (modal)
         └─ <AdminToasts toasts onDismiss>
 ```
@@ -325,12 +325,12 @@ Builds the config from `NEXT_PUBLIC_FIREBASE_*`. Only if apiKey, authDomain, pro
 - **`app/admin/login/page.tsx`**: split layout with a text panel and a username + password form (show/hide button; the made-up stats were removed 2026-12-26). It calls `signIn`, and on success goes to `router.replace("/admin")`. Includes a back link to `/`.
 
 ### Dashboard components
-- **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `selectedAddress`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting the node's detected **events** by start) and `downloadHistory()` = `exportCSV(history, {isoTime: true})` for the Header's Download button. Mounts `<QuakeAlert history>` on both pages. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
+- **`Dashboard.tsx`** (main orchestrator). Props: `role`, `user`, `sensors`, `sensorNow`, `alerts`, `toasts`, `onDismissToast`, `onLogout`. Local state: `isDarkMode` (default **false**, light), `isSidebarCollapsed`, `trendPeriod` (`day|week|monthly`, default monthly), `adminModal` (`announcements|activities|null`). Computes `trendData` (24 hourly / 7 daily / 12 monthly buckets counting the node's detected **events** by start) and `downloadHistory()` = `exportCSV(history, {isoTime: true})` for the Header's Download button. Mounts `<QuakeAlert history>` on both pages. Passes `isDarkMode` to every child, because theming is done by props rather than Tailwind `dark:`.
 - **`Header.tsx`**: eyebrow + title (differs public vs admin), translated lead line (public), LIVE/OFFLINE pill from `useLiveStatus`, **language select** (English / Bisaya / Filipino, `i18n/LangContext`), **Help & terms** button (`data-info="guide"`), theme toggle, "Admin Login" link (public) or ADMIN badge + Download + NotificationCenter + email/logout (admin). Bottom strip shows Data source (admin), Local time (`useClock`) and Latest reading.
 - **`KPICards.tsx`**: as the node's dashboard: Current Intensity (PEIS + name; pulses at VI+), Ground Acceleration (PGA, gal), **Strongest Event** (the detected event with the highest PGA; until 2026-12-18 "Peak Intensity" = the highest single reading, changed after the expert review because knocks showed PEIS VIII), Total Events and Last Event (detected events; admin only), System Health. Public shows intensity/PGA/strongest/health. 2 cards per row on phones, labels wrap, 13 px small text, an (i) button on each card.
 - **`QuakeAlert.tsx`** (2026-12-16, redone 2026-12-18 as a port of the node's full-screen `QuakeAlertView`): **full-screen** alarm, amber with dark text (PEIS IV–V) or red with white text (VI+), slow pulse (off with reduced motion), "EARTHQUAKE ALERT" (translated), the level + name + what people feel, a white card "DROP, COVER and HOLD ON" with Bantay's cover pose and the 3 numbered steps in the chosen language, "stay away from windows" / "go to an open area", peak PGA, big "I'm safe · close". Looping `public/audio/alarm.mp3` and vibration (again when the level rises) when the **2 newest readings (consecutive 2-s windows, ≤ 4.5 s apart) both reach PEIS IV** (`sustained()` in `utils/intensity.ts`, shared with the "Right now" card); the node needs 2 of 3 seconds, Firebase has one reading per 2 s. PEIS III the same way shows a silent green notice bar (20 s). Only NEW readings ≤ 30 s old **by Firebase server time** are checked (`serverOffset`, since 2026-12-26; before, a device clock > 30 s fast silenced the alarm). Escalates for a higher level, closes 60 s after the last qualifying reading, reopens after "I'm safe" only for a higher level or after 2 min. **Sound is always on (no mute)**: an AudioContext probe at load shows a **start screen** ("Turn on earthquake alerts · Start", Bantay, translated) only while the browser blocks sound, so the one tap browsers demand happens before an earthquake; the in-alarm "Tap the screen to hear the alarm" hint is only a fallback.
 - **`StatusHero.tsx`** (2026-12-18, port of the node's `StatusHeroView`): the plain-language **"Right now"** card above the KPIs, moods loading / offline / **nopga** (web only: readings without `pga`) / calm / light (PEIS III) / alert (IV–V, solid amber + warning icon) / danger (VI+, solid red); texts in the chosen language; Bantay in calm/light/waiting only, never in a warning.
-- **`SensorStatusPanel.tsx`**: grid of sensor cards with ONLINE/UNREACHABLE, "Last seen X ago", battery V, solar V, firmware. Empty state: "No registered sensor nodes found in /sensors."
+- **`NodeStatusPanel.tsx`**, **`LocationPanel.tsx`**, **`SpecsPanel.tsx`**, **`PeriodPanel.tsx`** (2026-12-27, replaced `SensorStatusPanel`): ports of the node's admin views, in the shared `Panel.tsx` card. No report for 100 s = UNREACHABLE; without `/nodeAdmin` data the status panel shows only the `/sensors` heartbeat.
 - **`NotificationCenter.tsx`**: bell button with red count of unreachable sensors and a dropdown list of `alerts`.
 - **`AdminToasts.tsx`**: fixed bottom-left stack of offline (red) / recovered (green) toasts with a dismiss X. They do not auto-dismiss.
 - **`AdminAnnouncements.tsx`**: modal dialog with two views. **announcements**: form (title ≤120, message ≤2000, tone select, "Visible to the public") for publish or edit, plus a list with Edit/Delete. **activities**: list of activity log entries. Shows an error string if a Firebase write fails.
@@ -377,7 +377,7 @@ Admin login: a Firebase Auth account with the `admin` claim (e.g. `admin@seismic
 
 1. **Auth is Firebase Auth** (since 2026-12-14): the `admin` claim is checked here and by the database rules. Never add a hard-coded password.
 2. **Alerts are generated client-side** in the admin's browser (see §7.5). They are missed when no admin is online and duplicated when several admins are online. A Cloud Function would be the robust alternative.
-3. **Address selector** (Banaybanay / Lupon / Mati) in `Dashboard.tsx` is UI only. `selectedAddress` is not used to filter readings or sensors, and readings have no location field.
+3. (Fixed 2026-12-27: the unused Address selector was replaced by the node location label.)
 4. **`<html class="dark">` is always set** in `layout.tsx`, so any Tailwind `dark:` classes (e.g. the trend period toggle) always apply, while the rest of the UI themes via the `isDarkMode` prop (default light). Theming is inconsistent.
 5. **Theme state is not persisted.** It resets to light on reload, and the sidebar and Header each toggle the same Dashboard state.
 6. `AlertPanel.tsx` is unused. The `@radix-ui/*` and `class-variance-authority` packages are unused.
