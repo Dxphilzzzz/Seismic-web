@@ -288,7 +288,7 @@ export default function Dashboard({
           </aside>
         )}
 
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           {error && role === "admin" && <ErrorBanner error={error} />}
 
           {/* Always mounted: an open alarm must survive a lost connection. */}
