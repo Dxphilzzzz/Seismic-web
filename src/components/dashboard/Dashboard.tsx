@@ -45,16 +45,16 @@ import { NodeStatusPanel } from "@/components/dashboard/NodeStatusPanel";
 import { LocationPanel } from "@/components/dashboard/LocationPanel";
 import { SpecsPanel } from "@/components/dashboard/SpecsPanel";
 import { PeriodPanel } from "@/components/dashboard/PeriodPanel";
-import { OutlookPanel } from "@/components/dashboard/OutlookPanel";
 import { AdminToasts } from "@/components/dashboard/AdminToasts";
 import { AnnouncementBanner } from "@/components/dashboard/AnnouncementBanner";
 import { AdminAnnouncements } from "@/components/dashboard/AdminAnnouncements";
 import type { AdminToast, AlertEvent, SensorWithState } from "@/types";
 import { cn, exportCSV } from "@/utils";
 
-// Admin only: public visitors do not download the model and its towns.
+// Its own file with the model. In the browser only: it starts with the date of today.
 const EstimatorPanel = dynamic(() =>
   import("@/components/dashboard/EstimatorPanel").then((m) => m.EstimatorPanel),
+  { ssr: false },
 );
 
 interface DashboardProps {
@@ -584,7 +584,7 @@ export default function Dashboard({
             {role === "admin" ? (
               <PeriodPanel report={report} isDarkMode={isDarkMode} />
             ) : (
-              <OutlookPanel isDarkMode={isDarkMode} />
+              <EstimatorPanel isDarkMode={isDarkMode} />
             )}
 
             <EventTable events={events} isDarkMode={isDarkMode} />

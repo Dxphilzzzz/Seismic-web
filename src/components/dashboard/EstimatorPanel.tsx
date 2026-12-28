@@ -1,166 +1,182 @@
 "use client";
 
 /*
- * Admin "Expected Shaking Estimator": as the node's EstimatorView. A "what if"
- * tool: it calculates in the browser, saves nothing and never touches the alarm.
+ * "Expected Shaking: Next 7 Days", on the public and the admin page: a port of the
+ * node's EstimatorView. The model has no date input, and a test on the 2015-2025
+ * list found no date pattern that tells the day, so the range is THE SAME for all
+ * 7 days and the card says so. Only the history of the selected date changes.
+ * Never give the days different ranges, a chance or a status colour (purple only).
+ * It never touches the alarm. Texts: "next7.*", generated from the node.
  */
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
-import { Gauge } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Gauge, Info } from "lucide-react";
 import { felt } from "@/i18n";
+import { useLang } from "@/i18n/LangContext";
 import { cn } from "@/utils";
-import { PEIS_NAMES, ROMAN } from "@/utils/intensity";
-import { accuracy, estimate, limits, source, towns, type ShakingAnswer, type Town } from "@/utils/shaking";
-import { EmptyNote, Panel, muted, strong } from "./Panel";
+import { ROMAN } from "@/utils/intensity";
+import { accuracy, home, homeEstimate, source, years, type PastQuake, type PeisRange } from "@/utils/shaking";
+import { Panel, muted, strong } from "./Panel";
 
-const EMPTY = { magnitude: "", depth: "", lat: "", lon: "", town: "" };
-const number = (text: string) => (text.trim() === "" ? NaN : Number(text));
-const peis = (level: number) => ROMAN[level - 1];
+const DAY_MS = 86400000;
+const MANILA_MS = 8 * 3600000; // no daylight saving time
 const outOfTen = (share: number) => Math.round(share * 10);
+const peis = (level: number) => `PEIS ${ROMAN[level - 1]}`;
+
+/** Philippine time in every browser. A day = days since 1970. Dates stay in English. */
+const text = (ms: number, options: Intl.DateTimeFormatOptions) =>
+  new Date(ms).toLocaleString("en-US", { timeZone: "UTC", ...options });
+const dayOf = (ms: number) => Math.floor((ms + MANILA_MS) / DAY_MS);
+const dayText = (day: number, options: Intl.DateTimeFormatOptions) => text(day * DAY_MS, options);
+const longDate = (ms: number) => text(ms + MANILA_MS, { year: "numeric", month: "long", day: "numeric" });
+const clock = (ms: number) => text(ms + MANILA_MS, { hour: "numeric", minute: "2-digit" });
+const monthDay = (day: number) => dayText(day, { month: "long", day: "numeric" });
 
 export function EstimatorPanel({ isDarkMode = false }: { isDarkMode?: boolean }) {
-  const [form, setForm] = useState(EMPTY);
-  const [answer, setAnswer] = useState<{ result: ShakingAnswer; town?: Town } | null>(null);
-  const provinces = useMemo(() => [...new Set(towns.map((t) => t.province))], []);
+  const { lang, t } = useLang();
+  const { past, count, top, strongest, usual } = useMemo(homeEstimate, []);
+  const [today, setToday] = useState(() => dayOf(Date.now()));
+  const [offset, setOffset] = useState(0);
 
-  // An old answer must not stay next to new numbers.
-  const change = (key: keyof typeof EMPTY, value: string) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    setAnswer(null);
-  };
+  // A page left open passes midnight.
+  useEffect(() => {
+    const timer = setInterval(() => setToday(dayOf(Date.now())), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => setOffset(0), [today]);
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const town = towns.find((t) => String(t.id) === form.town);
-    setAnswer({
-      town,
-      result: estimate({
-        magnitude: number(form.magnitude),
-        depthKm: number(form.depth),
-        lat: number(form.lat),
-        lon: number(form.lon),
-        town,
-      }),
-    });
-  }
+  const tr = (key: string, values: Record<string, string | number> = {}) =>
+    t(`next7.${key}`).replace(/\{(\w+)\}/g, (_, k: string) => String(values[k]));
+  const range = (a: PeisRange) => tr("range", { low: ROMAN[a.low - 1], high: ROMAN[a.high - 1] });
 
-  const field = cn(
-    "w-full min-w-0 rounded-xl border px-3 py-2.5 text-sm font-normal outline-none focus:border-[#6d5ae6]",
-    isDarkMode ? "border-white/10 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-900",
+  const day = today + offset;
+  const date = monthDay(day);
+  const same = past.filter((q) => monthDay(dayOf(q.time)) === date);
+
+  const body = cn("text-sm leading-relaxed", isDarkMode ? "text-slate-300" : "text-[#3f4260]");
+  const note = cn("text-[13px] leading-relaxed", muted(isDarkMode));
+  const box = isDarkMode ? "border-[#6d5ae6]/50 bg-slate-950/40" : "border-[#d4ccff] bg-[#faf8fe]";
+  const accent = isDarkMode ? "text-violet-300" : "text-[#5a47d1]";
+
+  const list = (quakes: PastQuake[]) => (
+    <ul className="mt-3 grid gap-2">
+      {quakes.map((q) => (
+        <li
+          key={q.time}
+          className={cn(
+            "grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 rounded-xl border border-l-[5px] p-3 sm:grid-cols-[5rem_minmax(0,1fr)_auto]",
+            box,
+            "border-l-[#6d5ae6]",
+          )}
+        >
+          <span className="grid justify-items-center rounded-xl bg-[#5a47d1] py-2 text-2xl font-extrabold leading-tight text-white">
+            <small className="text-[13px] font-normal">{tr("mag")}</small>
+            {q.magnitude.toFixed(1)}
+          </span>
+          <span className={cn("grid", body)}>
+            <strong className={cn("text-[17px]", strong(isDarkMode))}>{longDate(q.time)}</strong>
+            <span>{clock(q.time)}</span>
+            <span>{tr("where", { km: Math.round(q.surfaceKm), depth: Math.round(q.depthKm) })}</span>
+          </span>
+          <span className={cn("col-start-2 grid sm:col-start-3 sm:text-right", body)}>
+            <small className={cn("text-[13px]", muted(isDarkMode))}>{tr("estimate")}</small>
+            <strong className={cn("text-[17px]", accent)}>{q.estimate ? range(q.estimate) : tr("outside")}</strong>
+            {q.report !== null && <span>{tr("reported", { peis: peis(q.report) })}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
-  const label = cn("grid min-w-0 content-start gap-1 text-sm font-semibold", strong(isDarkMode));
-  const hint = cn("text-[13px] font-normal", muted(isDarkMode));
-  const text = cn("text-sm leading-relaxed", isDarkMode ? "text-slate-300" : "text-[#3f4260]");
-  const numberField = (key: "magnitude" | "depth" | "lat" | "lon", name: ReactNode, note: string, step: string) => (
-    <label className={label}>
-      {name}
-      <input
-        type="number"
-        inputMode="decimal"
-        step={step}
-        autoComplete="off"
-        name={key}
-        value={form[key]}
-        onChange={(event) => change(key, event.target.value)}
-        className={field}
-      />
-      <span className={hint}>{note}</span>
-    </label>
-  );
 
-  const result = answer?.result;
-  const { magnitude: m, depthKm: d } = limits;
   return (
     <Panel
       icon={Gauge}
       color="#8B5CF6"
-      title="Expected Shaking Estimator"
+      title="Expected Shaking: Next 7 Days"
       info="estimator"
-      subtitle="What if an earthquake has this size and place? For planning and drills only. It does not say that an earthquake will occur."
+      subtitle={
+        <>
+          <strong>{tr("label", { years })}</strong> {tr("sub", { place: `${home.town}, ${home.province}` })}
+        </>
+      }
       isDarkMode={isDarkMode}
     >
-      <div className="grid gap-6 lg:grid-cols-2">
-        <form onSubmit={submit} noValidate className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            {numberField("magnitude", "Magnitude", `${m[0].toFixed(1)} to ${m[1].toFixed(1)}`, "0.1")}
-            {numberField("depth", "Depth (km)", `${d[0]} to ${d[1]} km`, "1")}
-            {numberField("lat", "Latitude (°N)", "Place of the earthquake", "any")}
-            {numberField("lon", "Longitude (°E)", "Place of the earthquake", "any")}
-          </div>
-          <label className={label}>
-            Town
-            <select name="town" value={form.town} onChange={(event) => change("town", event.target.value)} className={field}>
-              <option value="">Select a town</option>
-              {provinces.map((province) => (
-                <optgroup key={province} label={province}>
-                  {towns.map(
-                    (t) =>
-                      t.province === province && (
-                        <option key={t.id} value={t.id}>
-                          {t.town}
-                        </option>
-                      ),
-                  )}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          {result?.error && (
-            <p role="alert" className="text-sm text-red-500">
-              {result.error}
-            </p>
-          )}
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#6d5ae6] px-4 py-2 text-sm font-semibold text-white"
-          >
-            <Gauge className="h-4 w-4" />
-            Estimate shaking
-          </button>
-        </form>
-
-        <div aria-live="polite">
-          {result && result.error === undefined && answer?.town ? (
-            <div
-              className={cn(
-                "space-y-2 rounded-xl border p-4",
-                isDarkMode ? "border-[#6d5ae6]/50 bg-slate-950/40" : "border-[#d4ccff] bg-[#faf8fe]",
-              )}
-            >
-              <span
-                className={cn(
-                  "inline-block rounded-md border px-2 py-1 text-xs font-bold tracking-wide",
-                  isDarkMode ? "border-violet-400/40 text-violet-300" : "border-[#d4ccff] bg-[#efebff] text-[#5a47d1]",
-                )}
-              >
-                WHAT IF · ESTIMATE
-              </span>
-              <p className={cn("text-3xl font-extrabold", strong(isDarkMode))}>
-                PEIS {peis(result.low)} to {peis(result.high)}
-              </p>
-              <p className={text}>
-                {answer.town.town}, {answer.town.province} · {Math.round(result.surfaceKm)} km from the epicenter
-              </p>
-              <p className={text}>
-                Middle value: PEIS {peis(result.middle)} ({PEIS_NAMES[result.middle - 1]})
-              </p>
-              <p className={text}>
-                At PEIS {peis(result.high)}: {felt("en")[result.high - 1]}
-              </p>
-            </div>
-          ) : (
-            <EmptyNote isDarkMode={isDarkMode}>
-              Type the four numbers and select a town. A PHIVOLCS earthquake bulletin gives the numbers.
-            </EmptyNote>
-          )}
-          <p className={cn("mt-4 text-[13px] leading-relaxed", muted(isDarkMode))}>
-            The range was correct for about {outOfTen(accuracy.within1)} in 10 of{" "}
-            {accuracy.reports.toLocaleString("en-US")} test reports ({accuracy.years}). The model often puts strong
-            shaking too low: the middle value was too low for about {outOfTen(accuracy.strongTooLow)} in 10 reports of
-            PEIS V or more. Prepare for the top of the range. Do not use this to tell people that they are safe.
-          </p>
-          <p className={cn("mt-3 text-[13px] leading-relaxed", muted(isDarkMode))}>Trained with: {source}</p>
-        </div>
+      <div aria-live="polite" className={cn("space-y-2 rounded-xl border p-4 text-center", box)}>
+        <p className={body}>
+          {tr(offset === 0 ? "whenToday" : "when", {
+            date: dayText(day, { weekday: "long", month: "long", day: "numeric" }),
+          })}
+        </p>
+        <p className={cn("text-3xl font-extrabold", strong(isDarkMode))}>{range(usual.estimate)}</p>
+        <p className={body}>
+          {tr("feltAt", { peis: peis(usual.estimate.high), felt: felt(lang)[usual.estimate.high - 1] })}
+        </p>
+        <p className={body}>
+          {tr("strong", {
+            range: range(strongest.estimate),
+            mag: strongest.magnitude.toFixed(1),
+            date: longDate(strongest.time),
+          })}
+        </p>
       </div>
+
+      <div role="group" aria-label="Select a day" className="mt-3 grid grid-cols-[1.4fr_repeat(6,minmax(0,1fr))] gap-1 sm:grid-cols-7 sm:gap-2">
+        {Array.from({ length: 7 }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-pressed={i === offset}
+            aria-label={dayText(today + i, { weekday: "long", month: "long", day: "numeric" })}
+            onClick={() => setOffset(i)}
+            className={cn(
+              "grid min-w-0 justify-items-center rounded-xl border py-2 text-[11px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6d5ae6]",
+              i === offset
+                ? "border-[#5a47d1] bg-[#5a47d1] font-bold text-white"
+                : cn(box, isDarkMode ? "text-slate-300" : "text-[#3f4260]"),
+            )}
+          >
+            <span>{i === 0 ? tr("today") : dayText(today + i, { weekday: "short" })}</span>
+            <strong className="text-lg leading-snug">{dayText(today + i, { day: "numeric" })}</strong>
+            <span>{dayText(today + i, { month: "short" })}</span>
+          </button>
+        ))}
+      </div>
+      <p className={cn("mt-3", note)}>{tr("same")}</p>
+
+      <div aria-live="polite" className="mt-4">
+        <h3 className={cn("text-lg font-bold", accent)}>{tr(same.length ? "past" : "none", { date })}</h3>
+        <p className={body}>{tr(same.length ? "pastNote" : "noneNote", { years })}</p>
+        {same.length > 0 && list(same)}
+        <p className={cn("mt-3", note)}>{tr("data")}</p>
+      </div>
+
+      <details className="mt-4">
+        <summary
+          className={cn("inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold", strong(isDarkMode))}
+        >
+          <Info className="h-4 w-4" aria-hidden="true" />
+          {tr("from")}
+        </summary>
+        <p className={body}>{tr("origin", { count, years, town: home.town })}</p>
+        {list(top)}
+        <p className={cn("mt-4", note)}>
+          {tr("accuracy", {
+            n: outOfTen(accuracy.within1),
+            reports: accuracy.reports.toLocaleString("en-US"),
+            years: accuracy.years,
+          })}{" "}
+          {tr("caution", { n: outOfTen(accuracy.strongTooLow) })}
+        </p>
+        <p className={cn("mt-3", note)}>{tr("source", { source })}</p>
+      </details>
+
+      <p
+        className={cn(
+          "mt-4 rounded-xl px-4 py-3 text-sm leading-relaxed",
+          isDarkMode ? "bg-[#6d5ae6]/20 text-slate-100" : "bg-[#efebff] text-[#2b2d42]",
+        )}
+      >
+        <strong>{tr("ready")}</strong> {tr("official")}
+      </p>
     </Panel>
   );
 }
