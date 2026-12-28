@@ -1,14 +1,22 @@
 "use client";
 
-/* Admin "Specifications & Requirements": as the node's SpecsView. */
+/*
+ * Admin "Specifications & Requirements": as the node's SpecsView. A live gap is
+ * a fault now (NOT MET), another gap is a known limitation. When the node does not
+ * answer (cable out, no power), nobody knows the live ones: NO DATA, never PASS.
+ */
 import { ClipboardList } from "lucide-react";
-import type { NodeReport, RequirementStatus } from "@/types/node";
+import { REPORT_TIMEOUT_MS, type NodeReport, type NodeSpecs, type RequirementStatus } from "@/types/node";
 import { cn, formatRelativeTime } from "@/utils";
 import { EmptyNote, Panel, inset, muted, strong } from "./Panel";
 
-const STATUS: Record<RequirementStatus, { label: string; color: string }> = {
+type Shown = RequirementStatus | "unmet" | "unknown";
+
+const STATUS: Record<Shown, { label: string; color: string }> = {
   pass: { label: "PASS", color: "#22C55E" },
-  gap: { label: "GAP", color: "#EF4444" },
+  unmet: { label: "NOT MET", color: "#EF4444" },
+  unknown: { label: "NO DATA", color: "#64748B" },
+  gap: { label: "GAP", color: "#F97316" },
   pending: { label: "PENDING", color: "#F59E0B" },
   review: { label: "REVIEW", color: "#3B82F6" },
 };
@@ -23,8 +31,10 @@ export function SpecsPanel({
   isDarkMode?: boolean;
 }) {
   const specs = report ? report.specs : null;
-  const count = (status: RequirementStatus) =>
-    specs?.requirements.filter((r) => r.status === status).length ?? 0;
+  const silent = report ? now - report.updated > REPORT_TIMEOUT_MS : false;
+  const shown = (r: NodeSpecs["requirements"][number]): Shown =>
+    r.live && silent ? "unknown" : r.live && r.status === "gap" ? "unmet" : r.status;
+  const count = (status: Shown) => specs?.requirements.filter((r) => shown(r) === status).length ?? 0;
 
   return (
     <Panel
@@ -34,9 +44,9 @@ export function SpecsPanel({
       info="specs"
       subtitle="The 11 expert requirements, measured on this node, plus key specs"
       aside={
-        specs && (
+        report && specs && (
           <span className={cn("font-mono text-xs", muted(isDarkMode))}>
-            Measured {formatRelativeTime(specs.now, now)}
+            Checked {formatRelativeTime(report.updated, now)}
           </span>
         )
       }
@@ -58,14 +68,25 @@ export function SpecsPanel({
             ))}
           </div>
 
+          {silent && (
+            <p role="status" className="mb-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm">
+              <strong>The node does not answer.</strong> Its UTP cable, internet or power can be out. The items with LIVE
+              have no data until it answers again.
+            </p>
+          )}
+
           <p className={cn("mb-3 text-sm", muted(isDarkMode))}>
-            {count("pass")} of {specs.requirements.length} met · {count("gap")} known gap(s) ·{" "}
+            {count("pass")} of {specs.requirements.length} met ·{" "}
+            {count("unmet") > 0 && <strong className="text-red-500">{count("unmet")} NOT MET now · </strong>}
+            {count("unknown") > 0 && `${count("unknown")} without data · `}
+            {count("gap")} known gap(s) ·{" "}
             {count("pending")} pending · {count("review")} for expert review
           </p>
 
           <ol className="mb-5 space-y-2">
             {specs.requirements.map((r) => {
-              const status = STATUS[r.status] ?? STATUS.review;
+              const key = shown(r);
+              const status = STATUS[key] ?? STATUS.review;
               return (
                 <li
                   key={r.no}
@@ -73,14 +94,28 @@ export function SpecsPanel({
                     "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-3 rounded-lg border border-l-[3px] p-3",
                     inset(isDarkMode),
                   )}
-                  style={{ borderLeftColor: status.color }}
+                  style={
+                    key === "unmet"
+                      ? { borderColor: status.color, background: `${status.color}14` }
+                      : { borderLeftColor: status.color }
+                  }
                 >
                   <span className={cn("font-mono text-sm font-bold", muted(isDarkMode))}>{r.no}</span>
                   <div className="min-w-0 text-[13px]">
-                    <p className={cn("text-sm font-semibold", strong(isDarkMode))}>{r.name}</p>
+                    <p className={cn("text-sm font-semibold", strong(isDarkMode))}>
+                      {r.name}
+                      {r.live && (
+                        <span
+                          title="The node checks this all the time"
+                          className="ml-2 rounded-lg border border-[#6d5ae6]/40 px-1.5 font-mono text-[11px] font-bold text-[#6d5ae6]"
+                        >
+                          LIVE
+                        </span>
+                      )}
+                    </p>
                     <p className={muted(isDarkMode)}>Required: {r.required}</p>
                     <p className={muted(isDarkMode)}>
-                      This node: <strong className={cn("font-semibold", strong(isDarkMode))}>{r.value}</strong>
+                      {key === "unknown" ? "Last known:" : "This node:"} <strong className={cn("font-semibold", strong(isDarkMode))}>{r.value}</strong>
                     </p>
                     {r.note && <p className={cn("mt-1 text-xs italic", muted(isDarkMode))}>{r.note}</p>}
                   </div>

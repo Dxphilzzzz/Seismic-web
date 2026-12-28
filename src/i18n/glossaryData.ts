@@ -277,6 +277,8 @@ export const TERMS: Record<string, GlossaryTerm> = {
     "short": "How this node compares with the 11 expert requirements.",
     "body": [
       "PASS: the node meets the requirement.",
+      "LIVE: the page checks this item every 5 seconds. The result changes by itself.",
+      "NOT MET: the node cannot meet it now. For example, the UTP cable is not connected. Correct the fault and the result changes back.",
       "GAP: the hardware cannot meet it. For example, the ADXL355 has a 20-bit converter, not 24-bit.",
       "PENDING: nobody tested it yet. REVIEW: a person must check it."
     ],

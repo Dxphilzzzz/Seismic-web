@@ -46,6 +46,9 @@ export interface NodeStatus {
 
 export type RequirementStatus = "pass" | "gap" | "pending" | "review";
 
+/** The node reports every 30 s: three missed reports = it does not answer. */
+export const REPORT_TIMEOUT_MS = 100_000;
+
 /** The node's GET /api/admin/specs. */
 export interface NodeSpecs {
   now: number;
@@ -57,6 +60,8 @@ export interface NodeSpecs {
     value: string;
     status: RequirementStatus;
     note: string;
+    /** Checked all the time by the node: a live gap is a fault now, not a known limitation. */
+    live?: boolean;
   }[];
   groups: { title: string; items: { label: string; value: string }[] }[];
 }

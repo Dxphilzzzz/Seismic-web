@@ -7,12 +7,10 @@
  */
 import { Info, RadioTower } from "lucide-react";
 import type { SensorWithState } from "@/types";
-import type { NodeReport, NodeStatus } from "@/types/node";
+import { REPORT_TIMEOUT_MS, type NodeReport, type NodeStatus } from "@/types/node";
 import { cn, formatRelativeTime, formatTime } from "@/utils";
 import { EmptyNote, Panel, inset, muted, strong } from "./Panel";
 
-/** The node reports every 30 s: three missed reports = unreachable. */
-const REPORT_TIMEOUT_MS = 100_000;
 
 const COLOR = {
   green: "#22C55E",

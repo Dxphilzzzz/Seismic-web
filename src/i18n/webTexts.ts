@@ -6,6 +6,11 @@
  * so these sentences are swapped (exact match, every language).
  */
 export const WEB_REPLACE: [string, string][] = [
+  // The website gets the requirements through Firebase
+  [
+    "LIVE: the page checks this item every 5 seconds. The result changes by itself.",
+    "LIVE: the node checks this item. A change shows here in about 30 seconds. NO DATA: the node does not answer.",
+  ],
   // How to use this page
   [
     "The page works without internet. Your phone gets the data from the sensor through the Wi-Fi.",
